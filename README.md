@@ -33,3 +33,5 @@ gradlew.bat :app:assembleDebug
 ```
 
 Debug APK: `app\build\outputs\apk\debug\app-debug.apk`
+
+Play AAB + keystore (same `omniclip-upload.jks` as InFlow): see [docs/play-publishing.md](docs/play-publishing.md).
