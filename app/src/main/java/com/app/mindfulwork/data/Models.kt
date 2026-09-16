@@ -1,0 +1,58 @@
+package com.app.mindfulwork.data
+
+import android.graphics.drawable.Drawable
+
+enum class ThemeMode { System, Light, Dark }
+
+data class InstalledApp(
+    val packageName: String,
+    val label: String,
+    val icon: Drawable?,
+    val userSerial: Long = 0L,
+    val isWorkProfile: Boolean = false
+) {
+    val id: String
+        get() = if (isWorkProfile) "$packageName|$userSerial" else packageName
+
+    fun matchesStored(stored: String): Boolean =
+        stored == id || (!isWorkProfile && stored == packageName)
+}
+
+data class AppSettings(
+    val homePackages: List<String> = emptyList(),
+    val hideIcons: Boolean = true,
+    val monochrome: Boolean = false,
+    val dailyLimitMinutes: Int = 180,
+    val batchNotifications: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.System,
+    val appLimitsMinutes: Map<String, Int> = emptyMap(),
+    val seeded: Boolean = false,
+    val nextLauncherPromptAt: Long = 0L,
+    val wasDefaultHome: Boolean = false
+)
+
+data class Quote(
+    val text: String,
+    val author: String
+)
+
+data class HourlyUsage(
+    val hourLabel: String,
+    val minutes: Float
+)
+
+data class AppUsage(
+    val packageName: String,
+    val label: String,
+    val minutes: Int,
+    val limitMinutes: Int?
+)
+
+data class UsageSnapshot(
+    val todayMinutes: Int = 0,
+    val yesterdayMinutes: Int = 0,
+    val hourly: List<HourlyUsage> = emptyList(),
+    val topApps: List<AppUsage> = emptyList(),
+    val focusScore: Int = 0,
+    val hasPermission: Boolean = false
+)

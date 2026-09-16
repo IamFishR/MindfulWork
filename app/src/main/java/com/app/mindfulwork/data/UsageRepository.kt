@@ -1,0 +1,161 @@
+package com.app.mindfulwork.data
+
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.os.Build
+import android.os.Process
+import android.provider.Settings
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+class UsageRepository(private val context: Context) {
+
+    fun hasPermission(): Boolean {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= 29) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName
+            )
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    fun snapshot(
+        apps: List<InstalledApp>,
+        settings: AppSettings,
+        nowMillis: Long = System.currentTimeMillis()
+    ): UsageSnapshot {
+        if (!hasPermission()) {
+            return UsageSnapshot(hasPermission = false, focusScore = 0)
+        }
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val yesterdayStart = today.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        val todayByApp = usageByPackage(yesterdayStart = todayStart, end = nowMillis)
+        val yesterdayByApp = usageByPackage(yesterdayStart = yesterdayStart, end = todayStart)
+        val todayMinutes = (todayByApp.values.sum() / 60_000L).toInt()
+        val yesterdayMinutes = (yesterdayByApp.values.sum() / 60_000L).toInt()
+
+        val labels = apps.associate { it.packageName to it.label }
+        val top = todayByApp.entries
+            .sortedByDescending { it.value }
+            .filter { it.key != context.packageName }
+            .take(8)
+            .map { (pkg, ms) ->
+                AppUsage(
+                    packageName = pkg,
+                    label = labels[pkg] ?: pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() },
+                    minutes = (ms / 60_000L).toInt().coerceAtLeast(1),
+                    limitMinutes = settings.appLimitsMinutes[pkg]
+                )
+            }
+
+        val hourly = hourlyUsage(todayStart, nowMillis)
+        val score = focusScore(todayMinutes, settings, top)
+
+        return UsageSnapshot(
+            todayMinutes = todayMinutes,
+            yesterdayMinutes = yesterdayMinutes,
+            hourly = hourly,
+            topApps = top.take(3),
+            focusScore = score,
+            hasPermission = true
+        )
+    }
+
+    fun openUsageAccessSettings() {
+        val intent = android.content.Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+
+    private fun manager(): UsageStatsManager =
+        context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+
+    private fun usageByPackage(yesterdayStart: Long, end: Long): Map<String, Long> {
+        val stats = manager().queryUsageStats(UsageStatsManager.INTERVAL_BEST, yesterdayStart, end)
+        return stats.orEmpty()
+            .filter { it.totalTimeInForeground > 0 }
+            .associate { it.packageName to it.totalTimeInForeground }
+    }
+
+    private fun hourlyUsage(dayStart: Long, end: Long): List<HourlyUsage> {
+        val events = manager().queryEvents(dayStart, end)
+        val event = UsageEvents.Event()
+        val lastForeground = mutableMapOf<String, Long>()
+        val buckets = LongArray(24)
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            when (event.eventType) {
+                UsageEvents.Event.MOVE_TO_FOREGROUND,
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    lastForeground[event.packageName] = event.timeStamp
+                }
+                UsageEvents.Event.MOVE_TO_BACKGROUND,
+                UsageEvents.Event.ACTIVITY_PAUSED -> {
+                    val start = lastForeground.remove(event.packageName) ?: continue
+                    addSpan(buckets, dayStart, start, event.timeStamp)
+                }
+            }
+        }
+        val now = end
+        lastForeground.values.forEach { start -> addSpan(buckets, dayStart, start, now) }
+
+        val formatter = DateTimeFormatter.ofPattern("ha", Locale.getDefault())
+        val zone = ZoneId.systemDefault()
+        val startHour = 9
+        val endHour = 15
+        return (startHour..endHour).map { hour ->
+            val label = java.time.ZonedDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(dayStart),
+                zone
+            ).withHour(hour).withMinute(0).format(formatter).lowercase(Locale.getDefault())
+            HourlyUsage(hourLabel = label, minutes = buckets.getOrElse(hour) { 0L } / 60_000f)
+        }
+    }
+
+    private fun addSpan(buckets: LongArray, dayStart: Long, start: Long, end: Long) {
+        var cursor = start.coerceAtLeast(dayStart)
+        val finish = end.coerceAtLeast(cursor)
+        while (cursor < finish) {
+            val hour = ((cursor - dayStart) / 3_600_000L).toInt().coerceIn(0, 23)
+            val hourEnd = dayStart + (hour + 1) * 3_600_000L
+            val sliceEnd = minOf(finish, hourEnd)
+            buckets[hour] += sliceEnd - cursor
+            cursor = sliceEnd
+        }
+    }
+
+    private fun focusScore(todayMinutes: Int, settings: AppSettings, top: List<AppUsage>): Int {
+        var score = 100
+        val limit = settings.dailyLimitMinutes
+        if (limit > 0 && todayMinutes > limit) {
+            val over = (todayMinutes - limit).toFloat() / limit.toFloat()
+            score -= (over * 40f).roundToInt().coerceAtMost(40)
+        }
+        top.forEach { app ->
+            val appLimit = app.limitMinutes ?: return@forEach
+            if (appLimit > 0 && app.minutes > appLimit) {
+                score -= 8
+            }
+        }
+        if (todayMinutes < limit * 0.5f && limit > 0) score += 4
+        return score.coerceIn(12, 99)
+    }
+}

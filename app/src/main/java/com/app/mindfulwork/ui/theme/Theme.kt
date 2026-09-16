@@ -1,0 +1,85 @@
+package com.app.mindfulwork.ui.theme
+
+import android.app.Activity
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.app.mindfulwork.data.ThemeMode
+
+val LocalGeistColors = staticCompositionLocalOf { geistColors(dark = false) }
+
+@Composable
+fun MindfulWorkTheme(
+    themeMode: ThemeMode,
+    monochrome: Boolean, // applied by the activity graphics layer
+    content: @Composable () -> Unit
+) {
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (themeMode) {
+        ThemeMode.System -> systemDark
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    val colors = geistColors(dark)
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            window.statusBarColor = AndroidColor.TRANSPARENT
+            window.navigationBarColor = AndroidColor.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= 29) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+            }
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
+
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = colors.textPrimary,
+            onPrimary = colors.background,
+            background = colors.background,
+            onBackground = colors.textPrimary,
+            surface = colors.background,
+            onSurface = colors.textPrimary,
+            outline = colors.border
+        )
+    } else {
+        lightColorScheme(
+            primary = colors.textPrimary,
+            onPrimary = colors.background,
+            background = colors.background,
+            onBackground = colors.textPrimary,
+            surface = colors.background,
+            onSurface = colors.textPrimary,
+            outline = colors.border
+        )
+    }
+
+    CompositionLocalProvider(LocalGeistColors provides colors) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
+}
+
+fun grayscaleMatrix(): ColorMatrix = ColorMatrix(
+    floatArrayOf(
+        0.33f, 0.33f, 0.33f, 0f, 0f,
+        0.33f, 0.33f, 0.33f, 0f, 0f,
+        0.33f, 0.33f, 0.33f, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f
+    )
+)

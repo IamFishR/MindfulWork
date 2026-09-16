@@ -1,0 +1,3 @@
+[mcp_servers.uxpilot]
+url = "https://mcp.uxpilot.net/mcp"
+enabled = true

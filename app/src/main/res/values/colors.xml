@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="geist_bg">#FFFFFFFF</color>
+    <color name="geist_fg">#FF171717</color>
+    <color name="ic_launcher_bg">#FF171717</color>
+</resources>
