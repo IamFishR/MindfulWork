@@ -4,10 +4,9 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,6 +42,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.app.mindfulwork.data.InstalledApp
 import com.app.mindfulwork.ui.components.ScreenHeader
 import com.app.mindfulwork.ui.components.SearchField
+import com.app.mindfulwork.ui.components.swipeHorizontally
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
 import kotlinx.coroutines.launch
@@ -60,11 +60,14 @@ private fun sectionLetter(label: String): Char {
 fun AllAppsScreen(
     apps: List<InstalledApp>,
     hideIcons: Boolean,
+    wallpaperOpacity: Int,
     isOnHome: (InstalledApp) -> Boolean,
+    isPinned: (InstalledApp) -> Boolean,
     canUninstall: (InstalledApp) -> Boolean,
     onBack: () -> Unit,
     onLaunch: (InstalledApp) -> Unit,
     onToggleHome: (InstalledApp) -> Unit,
+    onTogglePin: (InstalledApp) -> Unit,
     onAppInfo: (InstalledApp) -> Unit,
     onUninstall: (InstalledApp) -> Unit
 ) {
@@ -95,12 +98,16 @@ fun AllAppsScreen(
         map
     }
     val presentLetters = remember(grouped) { grouped.keys }
+    val dimAlpha = wallpaperOpacity.coerceIn(0, 100) / 100f
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .swipeHorizontally(enabled = actionsFor == null, onSwipeRight = onBack)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.background)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
@@ -111,7 +118,7 @@ fun AllAppsScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(end = 22.dp, bottom = 16.dp)
+                        contentPadding = PaddingValues(end = 32.dp, bottom = 16.dp)
                     ) {
                         grouped.forEach { (letter, sectionApps) ->
                             stickyHeader(key = "header-$letter") {
@@ -123,7 +130,13 @@ fun AllAppsScreen(
                                     fontSize = 18.sp,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(colors.background)
+                                        .then(
+                                            if (dimAlpha > 0f) {
+                                                Modifier.background(colors.background.copy(alpha = dimAlpha))
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .padding(horizontal = 24.dp, vertical = 8.dp)
                                 )
                             }
@@ -144,7 +157,7 @@ fun AllAppsScreen(
                             onLetter = { letter ->
                                 val target = letterIndex[letter] ?: return@AlphabetRail
                                 scope.launch {
-                                    listState.animateScrollToItem(
+                                    listState.scrollToItem(
                                         index = target,
                                         scrollOffset = 0
                                     )
@@ -153,7 +166,7 @@ fun AllAppsScreen(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxHeight()
-                                .padding(top = 8.dp, bottom = 8.dp, end = 2.dp)
+                                .padding(top = 4.dp, bottom = 4.dp)
                         )
                     }
                 }
@@ -162,6 +175,7 @@ fun AllAppsScreen(
                 AppActionSheet(
                     app = app,
                     onHome = isOnHome(app),
+                    pinned = isPinned(app),
                     canUninstall = canUninstall(app),
                     onOpen = {
                         onLaunch(app)
@@ -169,6 +183,10 @@ fun AllAppsScreen(
                     },
                     onToggleHome = {
                         onToggleHome(app)
+                        actionsFor = null
+                    },
+                    onTogglePin = {
+                        onTogglePin(app)
                         actionsFor = null
                     },
                     onAppInfo = {
@@ -193,25 +211,54 @@ private fun AlphabetRail(
 ) {
     val colors = LocalGeistColors.current
     Column(
-        modifier = modifier.width(18.dp),
-        verticalArrangement = Arrangement.SpaceEvenly,
+        modifier = modifier
+            .width(28.dp)
+            .pointerInput(present, onLetter) {
+                fun letterAt(y: Float): Char? {
+                    if (size.height <= 0f) return null
+                    val index = (y / size.height * Alphabet.size)
+                        .toInt()
+                        .coerceIn(0, Alphabet.lastIndex)
+                    return Alphabet[index]
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    var last: Char? = null
+                    fun emit(y: Float) {
+                        val letter = letterAt(y) ?: return
+                        if (letter != last && present.contains(letter)) {
+                            last = letter
+                            onLetter(letter)
+                        }
+                    }
+                    emit(down.position.y)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        change.consume()
+                        if (!change.pressed) break
+                        emit(change.position.y)
+                    }
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Alphabet.forEach { letter ->
             val enabled = present.contains(letter)
-            Text(
-                text = letter.toString(),
-                color = if (enabled) colors.textPrimary else colors.textMuted.copy(alpha = 0.35f),
-                fontFamily = GeistSans,
-                fontWeight = FontWeight.Medium,
-                fontSize = 9.sp,
+            Box(
                 modifier = Modifier
-                    .clickable(
-                        enabled = enabled,
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    ) { onLetter(letter) }
-            )
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = letter.toString(),
+                    color = if (enabled) colors.textPrimary else colors.textMuted.copy(alpha = 0.35f),
+                    fontFamily = GeistSans,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.sp
+                )
+            }
         }
     }
 }

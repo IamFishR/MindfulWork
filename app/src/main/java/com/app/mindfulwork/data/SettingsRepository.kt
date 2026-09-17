@@ -15,8 +15,10 @@ private val Context.dataStore by preferencesDataStore("mindfulwork_settings")
 class SettingsRepository(private val context: Context) {
 
     private val homePackagesKey = stringPreferencesKey("home_packages")
+    private val pinnedPackagesKey = stringPreferencesKey("pinned_packages")
     private val hideIconsKey = booleanPreferencesKey("hide_icons")
     private val monochromeKey = booleanPreferencesKey("monochrome")
+    private val wallpaperOpacityKey = intPreferencesKey("wallpaper_opacity")
     private val dailyLimitKey = intPreferencesKey("daily_limit_minutes")
     private val batchKey = booleanPreferencesKey("batch_notifications")
     private val themeKey = stringPreferencesKey("theme_mode")
@@ -28,8 +30,10 @@ class SettingsRepository(private val context: Context) {
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         AppSettings(
             homePackages = decodeList(prefs[homePackagesKey]),
+            pinnedPackages = decodeList(prefs[pinnedPackagesKey]),
             hideIcons = prefs[hideIconsKey] ?: true,
             monochrome = prefs[monochromeKey] ?: false,
+            wallpaperOpacity = (prefs[wallpaperOpacityKey] ?: 0).coerceIn(0, 100),
             dailyLimitMinutes = prefs[dailyLimitKey] ?: 180,
             batchNotifications = prefs[batchKey] ?: true,
             themeMode = runCatching {
@@ -44,6 +48,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHomePackages(packages: List<String>) {
         context.dataStore.edit { it[homePackagesKey] = packages.joinToString("\n") }
+    }
+
+    suspend fun setPinnedPackages(packages: List<String>) {
+        context.dataStore.edit { it[pinnedPackagesKey] = packages.joinToString("\n") }
+    }
+
+    suspend fun setWallpaperOpacity(value: Int) {
+        context.dataStore.edit { it[wallpaperOpacityKey] = value.coerceIn(0, 100) }
     }
 
     suspend fun setHideIcons(value: Boolean) {

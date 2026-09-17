@@ -1,6 +1,12 @@
 package com.app.mindfulwork
 
+import android.graphics.Color as AndroidColor
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -8,10 +14,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,8 +29,10 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,6 +46,7 @@ import com.app.mindfulwork.ui.apps.AllAppsScreen
 import com.app.mindfulwork.ui.apps.EditAppListScreen
 import com.app.mindfulwork.ui.home.HomeScreen
 import com.app.mindfulwork.ui.home.SetHomePrompt
+import com.app.mindfulwork.ui.home.WallpaperLayer
 import com.app.mindfulwork.ui.settings.SettingsScreen
 import com.app.mindfulwork.ui.stats.StatsScreen
 import com.app.mindfulwork.ui.theme.MindfulWorkTheme
@@ -44,6 +57,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        makeWindowTranslucent()
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             RefreshOnResume(onResume = viewModel::refresh)
@@ -51,16 +65,38 @@ class MainActivity : ComponentActivity() {
                 themeMode = state.settings.themeMode,
                 monochrome = state.settings.monochrome
             ) {
-                Surface(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .monochrome(state.settings.monochrome),
-                    color = Color.Transparent
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
+                        .monochrome(state.settings.monochrome)
                 ) {
+                    WallpaperLayer(opacityPercent = state.settings.wallpaperOpacity)
                     MindfulWorkNav(activity = this@MainActivity, viewModel = viewModel, state = state)
                 }
             }
         }
+        clearOpaqueViewBackgrounds()
+    }
+
+    private fun makeWindowTranslucent() {
+        window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        val params = window.attributes
+        params.format = PixelFormat.TRANSPARENT
+        window.attributes = params
+    }
+
+    private fun clearOpaqueViewBackgrounds() {
+        fun View.clearOpaque() {
+            setBackgroundColor(AndroidColor.TRANSPARENT)
+            if (this is ViewGroup) {
+                clipChildren = false
+                clipToPadding = false
+                for (i in 0 until childCount) getChildAt(i).clearOpaque()
+            }
+        }
+        window.decorView.clearOpaque()
     }
 }
 
@@ -126,20 +162,48 @@ private fun MindfulWorkNav(
             onLater = viewModel::snoozeHomePrompt
         )
     }
-    NavHost(navController = nav, startDestination = "home") {
-        composable("home") {
+    NavHost(
+        navController = nav,
+        startDestination = "home",
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
+    ) {
+        composable(
+            route = "home",
+            exitTransition = {
+                if (targetState.destination.route == "all_apps") {
+                    slideOutHorizontally(animationSpec = tween(280)) { -it }
+                } else {
+                    fadeOut(animationSpec = tween(180))
+                }
+            },
+            popEnterTransition = {
+                if (initialState.destination.route == "all_apps") {
+                    slideInHorizontally(animationSpec = tween(280)) { -it }
+                } else {
+                    fadeIn(animationSpec = tween(180))
+                }
+            }
+        ) {
             HomeScreen(
                 quote = state.quote,
                 apps = state.homeApps,
                 hideIcons = state.settings.hideIcons,
+                isPinned = state::isPinned,
                 canUninstall = viewModel::canUninstall,
                 onLaunch = viewModel::launch,
                 onToggleHome = viewModel::toggleHomeApp,
+                onTogglePin = viewModel::togglePinnedApp,
                 onAppInfo = viewModel::openAppInfo,
                 onUninstall = viewModel::uninstall,
                 onOpenSettings = { openTab("settings") },
                 onOpenStats = { openTab("stats") },
-                onOpenAllApps = { nav.navigate("all_apps") },
+                onOpenAllApps = {
+                    nav.navigate("all_apps") {
+                        launchSingleTop = true
+                    }
+                },
                 onExpandNotifications = viewModel::expandNotifications
             )
         }
@@ -151,6 +215,7 @@ private fun MindfulWorkNav(
                 onEditAppList = { nav.navigate("edit_apps") },
                 onHideIcons = viewModel::setHideIcons,
                 onMonochrome = viewModel::setMonochrome,
+                onWallpaperOpacity = viewModel::setWallpaperOpacity,
                 onDailyLimit = viewModel::setDailyLimit,
                 onBatchNotifications = viewModel::setBatchNotifications,
                 onOpenNotificationAccess = viewModel::openNotificationAccess,
@@ -170,15 +235,26 @@ private fun MindfulWorkNav(
                 onOpenSettings = { openTab("settings") }
             )
         }
-        composable("all_apps") {
+        composable(
+            route = "all_apps",
+            enterTransition = {
+                slideInHorizontally(animationSpec = tween(280)) { it }
+            },
+            popExitTransition = {
+                slideOutHorizontally(animationSpec = tween(280)) { it }
+            }
+        ) {
             AllAppsScreen(
                 apps = state.apps,
                 hideIcons = state.settings.hideIcons,
+                wallpaperOpacity = state.settings.wallpaperOpacity,
                 isOnHome = state::isOnHome,
+                isPinned = state::isPinned,
                 canUninstall = viewModel::canUninstall,
                 onBack = { nav.popBackStack() },
                 onLaunch = viewModel::launch,
                 onToggleHome = viewModel::toggleHomeApp,
+                onTogglePin = viewModel::togglePinnedApp,
                 onAppInfo = viewModel::openAppInfo,
                 onUninstall = viewModel::uninstall
             )

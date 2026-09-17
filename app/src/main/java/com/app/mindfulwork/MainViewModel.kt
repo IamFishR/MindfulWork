@@ -30,12 +30,21 @@ data class UiState(
     val showSetHomePrompt: Boolean = false
 ) {
     val homeApps: List<InstalledApp>
-        get() = settings.homePackages.mapNotNull { stored ->
-            apps.firstOrNull { it.id == stored } ?: apps.firstOrNull { it.matchesStored(stored) }
+        get() {
+            val resolve = { stored: String ->
+                apps.firstOrNull { it.id == stored } ?: apps.firstOrNull { it.matchesStored(stored) }
+            }
+            val pinned = settings.pinnedPackages.mapNotNull(resolve)
+            val pinnedIds = pinned.map { it.id }.toSet()
+            val rest = settings.homePackages.mapNotNull(resolve).filter { it.id !in pinnedIds }
+            return pinned + rest
         }
 
     fun isOnHome(app: InstalledApp): Boolean =
         settings.homePackages.any { app.matchesStored(it) }
+
+    fun isPinned(app: InstalledApp): Boolean =
+        settings.pinnedPackages.any { app.matchesStored(it) }
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -79,11 +88,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val latest = app.settingsRepository.settings.first()
             if (list.isNotEmpty()) {
-                val kept = latest.homePackages.filter { stored ->
+                val keptHome = latest.homePackages.filter { stored ->
                     list.any { it.matchesStored(stored) }
                 }
-                if (kept != latest.homePackages) {
-                    app.settingsRepository.setHomePackages(kept)
+                if (keptHome != latest.homePackages) {
+                    app.settingsRepository.setHomePackages(keptHome)
+                }
+                val keptPinned = latest.pinnedPackages.filter { stored ->
+                    list.any { it.matchesStored(stored) }
+                }
+                if (keptPinned != latest.pinnedPackages) {
+                    app.settingsRepository.setPinnedPackages(keptPinned)
                 }
             }
             val afterPrune = app.settingsRepository.settings.first()
@@ -161,6 +176,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.settingsRepository.setHideIcons(value)
     }
 
+    fun setWallpaperOpacity(value: Int) = viewModelScope.launch {
+        app.settingsRepository.setWallpaperOpacity(value)
+    }
+
     fun setMonochrome(value: Boolean) = viewModelScope.launch {
         app.settingsRepository.setMonochrome(value)
     }
@@ -183,13 +202,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleHomeApp(app: InstalledApp) = viewModelScope.launch {
         val current = uiState.value.settings.homePackages.toMutableList()
-        val pinned = current.any { app.matchesStored(it) }
-        if (pinned) {
+        val onHome = current.any { app.matchesStored(it) }
+        if (onHome) {
             current.removeAll { app.matchesStored(it) }
+            val pinned = uiState.value.settings.pinnedPackages.filterNot { app.matchesStored(it) }
+            this@MainViewModel.app.settingsRepository.setPinnedPackages(pinned)
         } else {
             current.add(app.id)
         }
         this@MainViewModel.app.settingsRepository.setHomePackages(current)
+    }
+
+    fun togglePinnedApp(app: InstalledApp) = viewModelScope.launch {
+        val settings = uiState.value.settings
+        val pinned = settings.pinnedPackages.toMutableList()
+        val isPinned = pinned.any { app.matchesStored(it) }
+        if (isPinned) {
+            pinned.removeAll { app.matchesStored(it) }
+        } else {
+            pinned.removeAll { app.matchesStored(it) }
+            pinned.add(0, app.id)
+            val home = settings.homePackages.toMutableList()
+            if (home.none { app.matchesStored(it) }) {
+                home.add(0, app.id)
+                this@MainViewModel.app.settingsRepository.setHomePackages(home)
+            }
+        }
+        this@MainViewModel.app.settingsRepository.setPinnedPackages(pinned)
     }
 
     fun moveHomeApp(app: InstalledApp, up: Boolean) = viewModelScope.launch {

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -52,9 +53,9 @@ fun MindfulWorkTheme(
         darkColorScheme(
             primary = colors.textPrimary,
             onPrimary = colors.background,
-            background = colors.background,
+            background = Color.Transparent,
             onBackground = colors.textPrimary,
-            surface = colors.background,
+            surface = Color.Transparent,
             onSurface = colors.textPrimary,
             outline = colors.border
         )
@@ -62,9 +63,9 @@ fun MindfulWorkTheme(
         lightColorScheme(
             primary = colors.textPrimary,
             onPrimary = colors.background,
-            background = colors.background,
+            background = Color.Transparent,
             onBackground = colors.textPrimary,
-            surface = colors.background,
+            surface = Color.Transparent,
             onSurface = colors.textPrimary,
             outline = colors.border
         )

@@ -20,8 +20,10 @@ data class InstalledApp(
 
 data class AppSettings(
     val homePackages: List<String> = emptyList(),
+    val pinnedPackages: List<String> = emptyList(),
     val hideIcons: Boolean = true,
     val monochrome: Boolean = false,
+    val wallpaperOpacity: Int = 0,
     val dailyLimitMinutes: Int = 180,
     val batchNotifications: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.System,

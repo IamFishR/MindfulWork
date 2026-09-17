@@ -3,8 +3,6 @@ package com.app.mindfulwork.ui.home
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,8 +17,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +45,8 @@ import com.app.mindfulwork.data.Quote
 import com.app.mindfulwork.ui.apps.AppActionSheet
 import com.app.mindfulwork.ui.components.LauncherDock
 import com.app.mindfulwork.ui.components.LauncherTab
+import com.app.mindfulwork.ui.components.swipeDownFromTop
+import com.app.mindfulwork.ui.components.swipeHorizontally
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
 import com.app.mindfulwork.ui.theme.QuoteSerif
@@ -51,16 +55,17 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import kotlin.math.abs
 
 @Composable
 fun HomeScreen(
     quote: Quote,
     apps: List<InstalledApp>,
     hideIcons: Boolean,
+    isPinned: (InstalledApp) -> Boolean,
     canUninstall: (InstalledApp) -> Boolean,
     onLaunch: (InstalledApp) -> Unit,
     onToggleHome: (InstalledApp) -> Unit,
+    onTogglePin: (InstalledApp) -> Unit,
     onAppInfo: (InstalledApp) -> Unit,
     onUninstall: (InstalledApp) -> Unit,
     onOpenSettings: () -> Unit,
@@ -83,8 +88,11 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .swipeDownFromTop(onExpandNotifications)
+            .swipeHorizontally(
+                enabled = actionsFor == null,
+                onSwipeLeft = onOpenAllApps
+            )
     ) {
-        WallpaperLayer()
         Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -142,6 +150,7 @@ fun HomeScreen(
                                 label = app.label,
                                 icon = app.icon,
                                 hideIcons = hideIcons,
+                                pinned = isPinned(app),
                                 onClick = { onLaunch(app) },
                                 onLongClick = { actionsFor = app }
                             )
@@ -196,6 +205,7 @@ fun HomeScreen(
             AppActionSheet(
                 app = app,
                 onHome = true,
+                pinned = isPinned(app),
                 canUninstall = canUninstall(app),
                 onOpen = {
                     onLaunch(app)
@@ -203,6 +213,10 @@ fun HomeScreen(
                 },
                 onToggleHome = {
                     onToggleHome(app)
+                    actionsFor = null
+                },
+                onTogglePin = {
+                    onTogglePin(app)
                     actionsFor = null
                 },
                 onAppInfo = {
@@ -219,31 +233,13 @@ fun HomeScreen(
     }
 }
 
-private fun Modifier.swipeDownFromTop(onSwipe: () -> Unit): Modifier = pointerInput(onSwipe) {
-    val maxStartY = 120.dp.toPx()
-    val trigger = 64.dp.toPx()
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        if (down.position.y > maxStartY) return@awaitEachGesture
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull() ?: break
-            val dy = change.position.y - down.position.y
-            val dx = change.position.x - down.position.x
-            if (!change.pressed) {
-                if (dy > trigger && dy > abs(dx) * 1.2f) onSwipe()
-                break
-            }
-        }
-    }
-}
-
 @Composable
 private fun HomeAppRow(
     label: String,
     icon: Drawable?,
     hideIcons: Boolean,
     muted: Boolean = false,
+    pinned: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
@@ -279,5 +275,14 @@ private fun HomeAppRow(
             fontWeight = FontWeight.Normal,
             fontSize = 15.sp
         )
+        if (pinned) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Outlined.PushPin,
+                contentDescription = "Pinned",
+                tint = colors.textMuted,
+                modifier = Modifier.size(12.dp)
+            )
+        }
     }
 }

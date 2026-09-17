@@ -1,6 +1,5 @@
 package com.app.mindfulwork.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.app.mindfulwork.BuildConfig
 import com.app.mindfulwork.data.AppSettings
 import com.app.mindfulwork.data.ThemeMode
+import com.app.mindfulwork.ui.components.GeistSlider
 import com.app.mindfulwork.ui.components.GeistToggle
 import com.app.mindfulwork.ui.components.Hairline
 import com.app.mindfulwork.ui.components.LauncherDock
@@ -53,6 +53,7 @@ fun SettingsScreen(
     onEditAppList: () -> Unit,
     onHideIcons: (Boolean) -> Unit,
     onMonochrome: (Boolean) -> Unit,
+    onWallpaperOpacity: (Int) -> Unit,
     onDailyLimit: (Int) -> Unit,
     onBatchNotifications: (Boolean) -> Unit,
     onOpenNotificationAccess: () -> Unit,
@@ -70,7 +71,6 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -139,6 +139,12 @@ fun SettingsScreen(
                         fontSize = 16.sp
                     )
                 }
+            )
+            GeistSlider(
+                title = "Wallpaper opacity",
+                subtitle = "Dim the wallpaper behind Home. 0 keeps it clear.",
+                value = settings.wallpaperOpacity,
+                onValueChange = onWallpaperOpacity
             )
             Spacer(Modifier.height(8.dp))
             Hairline()

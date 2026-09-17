@@ -22,6 +22,8 @@ import androidx.compose.material.icons.outlined.AddHome
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,9 +44,11 @@ import com.app.mindfulwork.ui.theme.LocalGeistColors
 fun AppActionSheet(
     app: InstalledApp,
     onHome: Boolean,
+    pinned: Boolean,
     canUninstall: Boolean,
     onOpen: () -> Unit,
     onToggleHome: () -> Unit,
+    onTogglePin: () -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
     onDismiss: () -> Unit
@@ -88,6 +92,12 @@ fun AppActionSheet(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
             )
             SheetRow("Open", Icons.AutoMirrored.Outlined.Launch, colors.textPrimary, onOpen)
+            SheetRow(
+                if (pinned) "Unpin" else "Pin to top",
+                if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                colors.textPrimary,
+                onTogglePin
+            )
             SheetRow(
                 if (onHome) "Remove from Home" else "Add to Home",
                 if (onHome) Icons.Outlined.Home else Icons.Outlined.AddHome,
