@@ -10,6 +10,8 @@ MindfulWork should behave as a real Home app, not a regular activity. Recents / 
 - Chosen Home apps, All Apps, Settings, Usage Insights
 - Theme / hide icons / monochrome
 - All Apps search
+- All Apps **Recent** section (apps opened recently, from Usage access)
+- Home bottom-right icons are three quick apps (Phone, Settings, Camera by default)
 
 ## Basic Home behavior (this round)
 
@@ -28,13 +30,30 @@ MindfulWork should behave as a real Home app, not a regular activity. Recents / 
 
 ## Recents / “all open apps”
 
-- That screen is **System UI**, not this launcher. Samsung/Google keep their Recents theme.
-- A third-party launcher cannot restyle Recents, the lock screen, or Quick Settings.
+- The system Recents / Overview screen is **System UI**. Samsung/Google keep their theme. A third-party launcher cannot restyle Recents, the lock screen, or Quick Settings.
 - We hide the launcher card in Recents. We do **not** try to skin Overview.
+- All apps (the full menu) has its own **Recent** list. That list is not Overview.
+
+## Recent open apps (full menu)
+
+- [x] All apps shows a **Recent** section above the A–Z list when you are not searching
+- [x] Order comes from Usage Stats (recent foreground events, then last-used over the past week)
+- [x] Usage access is the same permission Usage Insights already uses. If it is off, the section explains why and offers **Grant access**. Denying it does not crash, and the rest of the list still works
+- [x] Tap opens the app. Long-press uses the same actions as the rest of All apps (open, Home, pin, app info, uninstall)
+- [x] Empty state when nothing has been opened recently
+
+## Home bottom-right icons
+
+- [x] The three Home icons at the bottom right are quick apps, not a fixed Home / Stats / Settings tab bar
+- [x] Unset defaults: **Phone**, **Settings** (MindfulWork settings), **Camera**. Phone and Camera open the installed app when one is found, otherwise the system dialer or camera
+- [x] Settings → Bottom icons picks any installed app, or Phone, Camera, System Settings, Settings, or Usage Insights
+- [x] Choices persist across restarts. A removed app falls back to that slot’s default
+- [x] Long-press a filled app icon for the usual app actions
+- [x] Settings and Usage Insights keep their Home / Stats / Settings navigation icons, so screen time stays one tap from Settings
 
 ## Advanced / later (not required to “be a launcher”)
 
-- Widgets, folders, dock, extra Home pages, icon packs, grid size
+- Widgets, folders, extra Home pages, icon packs, grid size
 - Gestures beyond swipe-down for the shade (e.g. swipe up = All Apps)
 - Notification dots / badges, app shortcuts, suggestions
 - Live wallpaper picker, blur, clock/weather “at a glance”

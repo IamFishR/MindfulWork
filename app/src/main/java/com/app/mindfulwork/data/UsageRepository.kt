@@ -85,6 +85,64 @@ class UsageRepository(private val context: Context) {
         context.startActivity(intent)
     }
 
+    fun recentApps(apps: List<InstalledApp>, limit: Int = RECENT_LIMIT): RecentAppsState {
+        val allowed = runCatching { hasPermission() }.getOrDefault(false)
+        if (!allowed) return RecentAppsState(hasPermission = false)
+        return try {
+            val byPackage = apps.groupBy { it.packageName }
+            fun resolve(pkg: String): InstalledApp? {
+                if (pkg == context.packageName || pkg in IGNORED_PACKAGES) return null
+                val matches = byPackage[pkg] ?: return null
+                return matches.firstOrNull { !it.isWorkProfile } ?: matches.firstOrNull()
+            }
+
+            val end = System.currentTimeMillis()
+            val ordered = LinkedHashSet<String>()
+            recentFromEvents(end - 2 * DAY_MS, end).forEach { pkg ->
+                if (resolve(pkg) != null) ordered += pkg
+            }
+            if (ordered.size < limit) {
+                val aggregated = runCatching {
+                    manager().queryAndAggregateUsageStats(end - 7 * DAY_MS, end)
+                }.getOrNull().orEmpty()
+                aggregated.entries
+                    .asSequence()
+                    .filter { it.key != context.packageName && it.value.lastTimeUsed > 0L }
+                    .sortedByDescending { it.value.lastTimeUsed }
+                    .forEach { (pkg, _) ->
+                        if (resolve(pkg) != null) ordered += pkg
+                    }
+            }
+            RecentAppsState(
+                apps = ordered.mapNotNull { resolve(it) }.take(limit),
+                hasPermission = true
+            )
+        } catch (_: SecurityException) {
+            RecentAppsState(hasPermission = false)
+        } catch (_: Exception) {
+            RecentAppsState(hasPermission = true)
+        }
+    }
+
+    private fun recentFromEvents(start: Long, end: Long): List<String> {
+        val events = runCatching { manager().queryEvents(start, end) }.getOrNull() ?: return emptyList()
+        val event = UsageEvents.Event()
+        val chronological = ArrayList<String>()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+            val pkg = event.packageName ?: continue
+            if (pkg.isNotBlank()) chronological += pkg
+        }
+        val newestFirst = ArrayList<String>(chronological.size)
+        val seen = HashSet<String>()
+        for (index in chronological.lastIndex downTo 0) {
+            val pkg = chronological[index]
+            if (seen.add(pkg)) newestFirst += pkg
+        }
+        return newestFirst
+    }
+
     private fun manager(): UsageStatsManager =
         context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
 
@@ -157,5 +215,11 @@ class UsageRepository(private val context: Context) {
         }
         if (todayMinutes < limit * 0.5f && limit > 0) score += 4
         return score.coerceIn(12, 99)
+    }
+
+    companion object {
+        private const val RECENT_LIMIT = 8
+        private const val DAY_MS = 24L * 60L * 60L * 1000L
+        private val IGNORED_PACKAGES = setOf("android", "com.android.systemui")
     }
 }

@@ -41,12 +41,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.app.mindfulwork.data.BuiltinQuickAction
+import com.app.mindfulwork.data.QuickApps
+import com.app.mindfulwork.data.ResolvedQuickSlot
 import com.app.mindfulwork.launcher.HomeRole
 import com.app.mindfulwork.ui.apps.AllAppsScreen
 import com.app.mindfulwork.ui.apps.EditAppListScreen
 import com.app.mindfulwork.ui.home.HomeScreen
 import com.app.mindfulwork.ui.home.SetHomePrompt
 import com.app.mindfulwork.ui.home.WallpaperLayer
+import com.app.mindfulwork.ui.settings.QuickAppsScreen
 import com.app.mindfulwork.ui.settings.SettingsScreen
 import com.app.mindfulwork.ui.stats.StatsScreen
 import com.app.mindfulwork.ui.theme.MindfulWorkTheme
@@ -197,8 +201,20 @@ private fun MindfulWorkNav(
                 onTogglePin = viewModel::togglePinnedApp,
                 onAppInfo = viewModel::openAppInfo,
                 onUninstall = viewModel::uninstall,
+                quickSlots = QuickApps.resolve(state.settings.quickAppTokens, state.apps),
+                onQuickSlot = { slot ->
+                    when (slot) {
+                        is ResolvedQuickSlot.AppSlot -> viewModel.launch(slot.app)
+                        is ResolvedQuickSlot.BuiltinSlot -> when (slot.action) {
+                            BuiltinQuickAction.Dial -> viewModel.launchDialer()
+                            BuiltinQuickAction.Camera -> viewModel.launchCamera()
+                            BuiltinQuickAction.SystemSettings -> viewModel.launchSystemSettings()
+                            BuiltinQuickAction.LauncherSettings -> openTab("settings")
+                            BuiltinQuickAction.UsageInsights -> openTab("stats")
+                        }
+                    }
+                },
                 onOpenSettings = { openTab("settings") },
-                onOpenStats = { openTab("stats") },
                 onOpenAllApps = {
                     nav.navigate("all_apps") {
                         launchSingleTop = true
@@ -213,6 +229,9 @@ private fun MindfulWorkNav(
                 isDefaultHome = state.isDefaultHome,
                 onBack = { nav.popBackStack() },
                 onEditAppList = { nav.navigate("edit_apps") },
+                quickAppsSubtitle = QuickApps.resolve(state.settings.quickAppTokens, state.apps)
+                    .joinToString(", ") { it.label },
+                onEditQuickApps = { nav.navigate("quick_apps") },
                 onHideIcons = viewModel::setHideIcons,
                 onMonochrome = viewModel::setMonochrome,
                 onWallpaperOpacity = viewModel::setWallpaperOpacity,
@@ -246,6 +265,8 @@ private fun MindfulWorkNav(
         ) {
             AllAppsScreen(
                 apps = state.apps,
+                recentApps = state.recent.apps,
+                hasUsagePermission = state.recent.hasPermission,
                 hideIcons = state.settings.hideIcons,
                 wallpaperOpacity = state.settings.wallpaperOpacity,
                 isOnHome = state::isOnHome,
@@ -256,7 +277,17 @@ private fun MindfulWorkNav(
                 onToggleHome = viewModel::toggleHomeApp,
                 onTogglePin = viewModel::togglePinnedApp,
                 onAppInfo = viewModel::openAppInfo,
-                onUninstall = viewModel::uninstall
+                onUninstall = viewModel::uninstall,
+                onRequestUsageAccess = viewModel::openUsageAccess
+            )
+        }
+        composable("quick_apps") {
+            QuickAppsScreen(
+                apps = state.apps,
+                tokens = state.settings.quickAppTokens,
+                onBack = { nav.popBackStack() },
+                onSetSlot = viewModel::setQuickSlot,
+                onReset = viewModel::resetQuickApps
             )
         }
         composable("edit_apps") {

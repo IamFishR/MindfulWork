@@ -6,7 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.app.mindfulwork.data.AppSettings
 import com.app.mindfulwork.data.InstalledApp
+import com.app.mindfulwork.data.QuickApps
 import com.app.mindfulwork.data.Quotes
+import com.app.mindfulwork.data.RecentAppsState
 import com.app.mindfulwork.data.ThemeMode
 import com.app.mindfulwork.data.UsageSnapshot
 import com.app.mindfulwork.launcher.HomeRole
@@ -27,7 +29,8 @@ data class UiState(
     val usage: UsageSnapshot = UsageSnapshot(),
     val quote: com.app.mindfulwork.data.Quote = Quotes.forToday(),
     val isDefaultHome: Boolean = false,
-    val showSetHomePrompt: Boolean = false
+    val showSetHomePrompt: Boolean = false,
+    val recent: RecentAppsState = RecentAppsState()
 ) {
     val homeApps: List<InstalledApp>
         get() {
@@ -50,23 +53,32 @@ data class UiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MindfulWorkApplication
     private val usage = MutableStateFlow(UsageSnapshot())
+    private val recent = MutableStateFlow(RecentAppsState())
     private val isDefaultHome = MutableStateFlow(false)
     private val showSetHomePrompt = MutableStateFlow(false)
     private var dismissedPromptThisSession = false
 
     val uiState: StateFlow<UiState> = combine(
-        app.settingsRepository.settings,
-        app.appRepository.apps,
-        usage,
-        isDefaultHome,
-        showSetHomePrompt
-    ) { settings, appList, usageSnap, defaultHome, prompt ->
+        combine(
+            app.settingsRepository.settings,
+            app.appRepository.apps,
+            usage
+        ) { settings, appList, usageSnap ->
+            Triple(settings, appList, usageSnap)
+        },
+        combine(isDefaultHome, showSetHomePrompt, recent) { defaultHome, prompt, recentApps ->
+            Triple(defaultHome, prompt, recentApps)
+        }
+    ) { core, flags ->
+        val (settings, appList, usageSnap) = core
+        val (defaultHome, prompt, recentApps) = flags
         UiState(
             settings = settings,
             apps = appList,
             usage = usageSnap,
             isDefaultHome = defaultHome,
-            showSetHomePrompt = prompt
+            showSetHomePrompt = prompt,
+            recent = recentApps
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
@@ -78,6 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 usage.value = withContext(Dispatchers.IO) {
                     app.usageRepository.snapshot(list, afterPrune)
                 }
+                publishRecent(list)
                 refreshHomeRole(afterPrune)
             }
         }
@@ -88,7 +101,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.appRepository.requestReload(retry = false)
         viewModelScope.launch {
             refreshHomeRole(app.settingsRepository.settings.first())
+            publishRecent(app.appRepository.apps.value)
         }
+    }
+
+    private var recentGen = 0
+
+    private suspend fun publishRecent(list: List<InstalledApp>) {
+        val gen = ++recentGen
+        val value = withContext(Dispatchers.IO) {
+            app.usageRepository.recentApps(list)
+        }
+        if (gen == recentGen) recent.value = value
     }
 
     private suspend fun seedAndPrune(list: List<InstalledApp>) {
@@ -109,6 +133,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (keptPinned != latest.pinnedPackages) {
             app.settingsRepository.setPinnedPackages(keptPinned)
+        }
+        val quick = latest.quickAppTokens ?: return
+        val pruned = quick.map { token ->
+            if (token != null && QuickApps.isAppToken(token) && list.none { QuickApps.matchesApp(token, it) }) {
+                null
+            } else {
+                token
+            }
+        }
+        if (pruned != quick) {
+            app.settingsRepository.setQuickAppTokens(pruned)
         }
     }
 
@@ -256,6 +291,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openUsageAccess() {
         app.usageRepository.openUsageAccessSettings()
+    }
+
+    fun setQuickSlot(index: Int, token: String?) = viewModelScope.launch {
+        app.settingsRepository.setQuickSlot(index, token)
+    }
+
+    fun resetQuickApps() = viewModelScope.launch {
+        app.settingsRepository.setQuickAppTokens(List(QuickApps.SLOT_COUNT) { null })
+    }
+
+    fun launchDialer() {
+        app.appRepository.launchDialer()
+    }
+
+    fun launchCamera() {
+        app.appRepository.launchCamera()
+    }
+
+    fun launchSystemSettings() {
+        app.appRepository.launchSystemSettings()
     }
 
     fun openNotificationAccess() {

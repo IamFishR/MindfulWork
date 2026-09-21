@@ -7,13 +7,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -42,6 +46,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.app.mindfulwork.data.InstalledApp
 import com.app.mindfulwork.ui.components.ScreenHeader
 import com.app.mindfulwork.ui.components.SearchField
+import com.app.mindfulwork.ui.components.SectionLabel
 import com.app.mindfulwork.ui.components.swipeHorizontally
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
@@ -59,6 +64,8 @@ private fun sectionLetter(label: String): Char {
 @Composable
 fun AllAppsScreen(
     apps: List<InstalledApp>,
+    recentApps: List<InstalledApp>,
+    hasUsagePermission: Boolean?,
     hideIcons: Boolean,
     wallpaperOpacity: Int,
     isOnHome: (InstalledApp) -> Boolean,
@@ -69,7 +76,8 @@ fun AllAppsScreen(
     onToggleHome: (InstalledApp) -> Unit,
     onTogglePin: (InstalledApp) -> Unit,
     onAppInfo: (InstalledApp) -> Unit,
-    onUninstall: (InstalledApp) -> Unit
+    onUninstall: (InstalledApp) -> Unit,
+    onRequestUsageAccess: () -> Unit
 ) {
     val colors = LocalGeistColors.current
     val listState = rememberLazyListState()
@@ -88,9 +96,15 @@ fun AllAppsScreen(
         filtered.groupBy { sectionLetter(it.label) }
             .toSortedMap(compareBy { if (it == '#') '@' else it })
     }
-    val letterIndex = remember(grouped) {
+    val showRecent = query.isBlank() && hasUsagePermission != null
+    val recentBlock = when {
+        !showRecent -> 0
+        hasUsagePermission == false || recentApps.isEmpty() -> 2
+        else -> 1 + recentApps.size
+    }
+    val letterIndex = remember(grouped, recentBlock) {
         val map = mutableMapOf<Char, Int>()
-        var index = 0
+        var index = recentBlock
         grouped.forEach { (letter, sectionApps) ->
             map[letter] = index
             index += 1 + sectionApps.size
@@ -120,6 +134,34 @@ fun AllAppsScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(end = 32.dp, bottom = 16.dp)
                     ) {
+                        if (showRecent) {
+                            item(key = "recent-header") { SectionLabel("Recent") }
+                            if (hasUsagePermission == false) {
+                                item(key = "recent-permission") {
+                                    RecentPermissionNote(onRequest = onRequestUsageAccess)
+                                }
+                            } else if (recentApps.isEmpty()) {
+                                item(key = "recent-empty") {
+                                    Text(
+                                        text = "Nothing opened recently.",
+                                        color = colors.textMuted,
+                                        fontFamily = GeistSans,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                                    )
+                                }
+                            } else {
+                                items(recentApps, key = { "recent-${it.id}" }) { app ->
+                                    AppLine(
+                                        label = app.label,
+                                        icon = app.icon,
+                                        hideIcons = hideIcons,
+                                        onClick = { onLaunch(app) },
+                                        onLongClick = { actionsFor = app }
+                                    )
+                                }
+                            }
+                        }
                         grouped.forEach { (letter, sectionApps) ->
                             stickyHeader(key = "header-$letter") {
                                 Text(
@@ -200,6 +242,36 @@ fun AllAppsScreen(
                     onDismiss = { actionsFor = null }
                 )
             }
+    }
+}
+
+@Composable
+private fun RecentPermissionNote(onRequest: () -> Unit) {
+    val colors = LocalGeistColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onRequest
+            )
+            .padding(horizontal = 24.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = "Allow usage access to show apps you opened recently. The rest of this list still works.",
+            color = colors.textMuted,
+            fontFamily = GeistSans,
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Grant access",
+            color = colors.textPrimary,
+            fontFamily = GeistSans,
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp
+        )
     }
 }
 

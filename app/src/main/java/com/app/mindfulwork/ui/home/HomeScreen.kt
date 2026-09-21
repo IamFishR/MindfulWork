@@ -21,7 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
@@ -40,11 +45,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import com.app.mindfulwork.data.BuiltinQuickAction
 import com.app.mindfulwork.data.InstalledApp
 import com.app.mindfulwork.data.Quote
+import com.app.mindfulwork.data.ResolvedQuickSlot
 import com.app.mindfulwork.ui.apps.AppActionSheet
-import com.app.mindfulwork.ui.components.LauncherDock
-import com.app.mindfulwork.ui.components.LauncherTab
 import com.app.mindfulwork.ui.components.swipeDownFromTop
 import com.app.mindfulwork.ui.components.swipeHorizontally
 import com.app.mindfulwork.ui.theme.GeistSans
@@ -68,8 +73,9 @@ fun HomeScreen(
     onTogglePin: (InstalledApp) -> Unit,
     onAppInfo: (InstalledApp) -> Unit,
     onUninstall: (InstalledApp) -> Unit,
+    quickSlots: List<ResolvedQuickSlot>,
+    onQuickSlot: (ResolvedQuickSlot) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenStats: () -> Unit,
     onOpenAllApps: () -> Unit,
     onExpandNotifications: () -> Unit
 ) {
@@ -189,15 +195,10 @@ fun HomeScreen(
                                 letterSpacing = 1.0.sp
                             )
                         }
-                        LauncherDock(
-                            selected = LauncherTab.Home,
-                            onSelect = { tab ->
-                                when (tab) {
-                                    LauncherTab.Home -> Unit
-                                    LauncherTab.Stats -> onOpenStats()
-                                    LauncherTab.Settings -> onOpenSettings()
-                                }
-                            }
+                        QuickAppsDock(
+                            slots = quickSlots,
+                            onClick = onQuickSlot,
+                            onLongClick = { app -> actionsFor = app }
                         )
                     }
                 }
@@ -231,6 +232,100 @@ fun HomeScreen(
             )
         }
     }
+}
+
+@Composable
+private fun QuickAppsDock(
+    slots: List<ResolvedQuickSlot>,
+    onClick: (ResolvedQuickSlot) -> Unit,
+    onLongClick: (InstalledApp) -> Unit
+) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        slots.forEachIndexed { index, slot ->
+            if (index > 0) Spacer(Modifier.width(16.dp))
+            QuickAppIcon(
+                slot = slot,
+                onClick = { onClick(slot) },
+                onLongClick = {
+                    val app = (slot as? ResolvedQuickSlot.AppSlot)?.app
+                    if (app != null) onLongClick(app)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickAppIcon(
+    slot: ResolvedQuickSlot,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val colors = LocalGeistColors.current
+    val role = when (slot) {
+        is ResolvedQuickSlot.BuiltinSlot -> slot.action
+        is ResolvedQuickSlot.AppSlot -> slot.roleIcon
+    }
+    val appIcon = (slot as? ResolvedQuickSlot.AppSlot)?.app?.icon
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.pointerInput(slot, onClick, onLongClick) {
+            detectTapGestures(
+                onTap = { onClick() },
+                onLongPress = { onLongClick() }
+            )
+        }
+    ) {
+        when {
+            role != null -> Icon(
+                imageVector = builtinQuickIcon(role),
+                contentDescription = slot.label,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+            appIcon != null -> {
+                val bmp = remember(appIcon) { appIcon.toBitmap() }
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = slot.label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            else -> Box(
+                modifier = Modifier.size(18.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = slotInitials(slot.label),
+                    color = colors.textPrimary,
+                    fontFamily = GeistSans,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Box(Modifier.width(18.dp).height(1.5.dp))
+    }
+}
+
+private fun builtinQuickIcon(action: BuiltinQuickAction): ImageVector = when (action) {
+    BuiltinQuickAction.Dial -> Icons.Outlined.Phone
+    BuiltinQuickAction.Camera -> Icons.Outlined.PhotoCamera
+    BuiltinQuickAction.SystemSettings,
+    BuiltinQuickAction.LauncherSettings -> Icons.Outlined.Settings
+    BuiltinQuickAction.UsageInsights -> Icons.Outlined.BarChart
+}
+
+private fun slotInitials(label: String): String {
+    val words = label.split(' ').filter { it.isNotBlank() }
+    val raw = when {
+        words.size >= 2 -> "${words[0].first()}${words[1].first()}"
+        label.length >= 2 -> label.take(2)
+        else -> label
+    }
+    return raw.uppercase()
 }
 
 @Composable

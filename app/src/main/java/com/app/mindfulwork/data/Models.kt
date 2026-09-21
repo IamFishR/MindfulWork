@@ -30,7 +30,8 @@ data class AppSettings(
     val appLimitsMinutes: Map<String, Int> = emptyMap(),
     val seeded: Boolean = false,
     val nextLauncherPromptAt: Long = 0L,
-    val wasDefaultHome: Boolean = false
+    val wasDefaultHome: Boolean = false,
+    val quickAppTokens: List<String?>? = null
 )
 
 data class Quote(
@@ -57,4 +58,9 @@ data class UsageSnapshot(
     val topApps: List<AppUsage> = emptyList(),
     val focusScore: Int = 0,
     val hasPermission: Boolean = false
+)
+
+data class RecentAppsState(
+    val apps: List<InstalledApp> = emptyList(),
+    val hasPermission: Boolean? = null
 )

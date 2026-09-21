@@ -26,6 +26,7 @@ class SettingsRepository(private val context: Context) {
     private val seededKey = booleanPreferencesKey("seeded")
     private val nextLauncherPromptKey = longPreferencesKey("next_launcher_prompt_at")
     private val wasDefaultHomeKey = booleanPreferencesKey("was_default_home")
+    private val quickAppsKey = stringPreferencesKey("quick_apps")
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         AppSettings(
@@ -42,7 +43,8 @@ class SettingsRepository(private val context: Context) {
             appLimitsMinutes = decodeLimits(prefs[limitsKey]),
             seeded = prefs[seededKey] ?: false,
             nextLauncherPromptAt = prefs[nextLauncherPromptKey] ?: 0L,
-            wasDefaultHome = prefs[wasDefaultHomeKey] ?: false
+            wasDefaultHome = prefs[wasDefaultHomeKey] ?: false,
+            quickAppTokens = QuickApps.parseStored(prefs[quickAppsKey])
         )
     }
 
@@ -100,6 +102,26 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setWasDefaultHome(value: Boolean) {
         context.dataStore.edit { it[wasDefaultHomeKey] = value }
+    }
+
+    suspend fun setQuickAppTokens(tokens: List<String?>) {
+        context.dataStore.edit { prefs ->
+            val encoded = QuickApps.encode(tokens)
+            if (encoded == null) prefs.remove(quickAppsKey) else prefs[quickAppsKey] = encoded
+        }
+    }
+
+    suspend fun setQuickSlot(index: Int, token: String?) {
+        if (index !in 0 until QuickApps.SLOT_COUNT) return
+        if (token != null && ('\n' in token || '\r' in token)) return
+        context.dataStore.edit { prefs ->
+            val current = QuickApps.parseStored(prefs[quickAppsKey])
+                ?: List(QuickApps.SLOT_COUNT) { null }
+            val next = current.toMutableList()
+            next[index] = token?.trim()?.ifEmpty { null }
+            val encoded = QuickApps.encode(next)
+            if (encoded == null) prefs.remove(quickAppsKey) else prefs[quickAppsKey] = encoded
+        }
     }
 
     suspend fun resetAll() {

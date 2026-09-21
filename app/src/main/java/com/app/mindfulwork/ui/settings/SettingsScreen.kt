@@ -51,6 +51,8 @@ fun SettingsScreen(
     isDefaultHome: Boolean,
     onBack: () -> Unit,
     onEditAppList: () -> Unit,
+    quickAppsSubtitle: String,
+    onEditQuickApps: () -> Unit,
     onHideIcons: (Boolean) -> Unit,
     onMonochrome: (Boolean) -> Unit,
     onWallpaperOpacity: (Int) -> Unit,
@@ -108,6 +110,18 @@ fun SettingsScreen(
                 title = "Edit App List",
                 subtitle = "Select which apps appear on Home",
                 onClick = onEditAppList,
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.textMuted
+                    )
+                }
+            )
+            SettingsRow(
+                title = "Bottom icons",
+                subtitle = quickAppsSubtitle,
+                onClick = onEditQuickApps,
                 trailing = {
                     Icon(
                         imageVector = Icons.Outlined.ChevronRight,

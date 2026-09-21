@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -181,6 +182,37 @@ class AppRepository(private val context: Context) {
             context.startActivity(launch)
             true
         }.getOrDefault(false)
+    }
+
+    fun launchDialer(): Boolean = launchIntent(Intent(Intent.ACTION_DIAL))
+
+    fun launchSystemSettings(): Boolean = launchIntent(Intent(Settings.ACTION_SETTINGS))
+
+    fun launchCamera(): Boolean =
+        launchIntent(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+
+    private fun launchIntent(intent: Intent): Boolean {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!canResolve(intent)) return false
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun canResolve(intent: Intent): Boolean {
+        val info = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                packageManager.resolveActivity(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        }.getOrNull()
+        return info != null
     }
 
     fun openAppInfo(app: InstalledApp) {
