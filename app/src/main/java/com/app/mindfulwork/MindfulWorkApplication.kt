@@ -18,5 +18,6 @@ class MindfulWorkApplication : Application() {
         settingsRepository = SettingsRepository(this)
         appRepository = AppRepository(this)
         usageRepository = UsageRepository(this)
+        appRepository.startWatching()
     }
 }

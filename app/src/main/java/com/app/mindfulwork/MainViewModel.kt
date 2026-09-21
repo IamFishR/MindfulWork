@@ -49,7 +49,6 @@ data class UiState(
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MindfulWorkApplication
-    private val apps = MutableStateFlow<List<InstalledApp>>(emptyList())
     private val usage = MutableStateFlow(UsageSnapshot())
     private val isDefaultHome = MutableStateFlow(false)
     private val showSetHomePrompt = MutableStateFlow(false)
@@ -57,7 +56,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val uiState: StateFlow<UiState> = combine(
         app.settingsRepository.settings,
-        apps,
+        app.appRepository.apps,
         usage,
         isDefaultHome,
         showSetHomePrompt
@@ -72,40 +71,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     init {
-        refresh()
         viewModelScope.launch {
-            app.appRepository.packageChanges.collect { refresh() }
+            app.appRepository.apps.collect { list ->
+                seedAndPrune(list)
+                val afterPrune = app.settingsRepository.settings.first()
+                usage.value = withContext(Dispatchers.IO) {
+                    app.usageRepository.snapshot(list, afterPrune)
+                }
+                refreshHomeRole(afterPrune)
+            }
         }
+        refresh()
     }
 
     fun refresh() {
+        app.appRepository.requestReload(retry = false)
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { app.appRepository.launchableApps() }
-            apps.value = list
-            val settings = app.settingsRepository.settings.first()
-            if (!settings.seeded && list.isNotEmpty()) {
-                app.settingsRepository.markSeeded(app.appRepository.seedHomePackages(list))
-            }
-            val latest = app.settingsRepository.settings.first()
-            if (list.isNotEmpty()) {
-                val keptHome = latest.homePackages.filter { stored ->
-                    list.any { it.matchesStored(stored) }
-                }
-                if (keptHome != latest.homePackages) {
-                    app.settingsRepository.setHomePackages(keptHome)
-                }
-                val keptPinned = latest.pinnedPackages.filter { stored ->
-                    list.any { it.matchesStored(stored) }
-                }
-                if (keptPinned != latest.pinnedPackages) {
-                    app.settingsRepository.setPinnedPackages(keptPinned)
-                }
-            }
-            val afterPrune = app.settingsRepository.settings.first()
-            usage.value = withContext(Dispatchers.IO) {
-                app.usageRepository.snapshot(list, afterPrune)
-            }
-            refreshHomeRole(afterPrune)
+            refreshHomeRole(app.settingsRepository.settings.first())
+        }
+    }
+
+    private suspend fun seedAndPrune(list: List<InstalledApp>) {
+        val settings = app.settingsRepository.settings.first()
+        if (!settings.seeded && list.isNotEmpty()) {
+            app.settingsRepository.markSeeded(app.appRepository.seedHomePackages(list))
+        }
+        val latest = app.settingsRepository.settings.first()
+        if (list.isEmpty()) return
+        val keptHome = latest.homePackages.filter { stored ->
+            list.any { it.matchesStored(stored) }
+        }
+        if (keptHome != latest.homePackages) {
+            app.settingsRepository.setHomePackages(keptHome)
+        }
+        val keptPinned = latest.pinnedPackages.filter { stored ->
+            list.any { it.matchesStored(stored) }
+        }
+        if (keptPinned != latest.pinnedPackages) {
+            app.settingsRepository.setPinnedPackages(keptPinned)
         }
     }
 

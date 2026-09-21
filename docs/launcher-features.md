@@ -21,6 +21,7 @@ MindfulWork should behave as a real Home app, not a regular activity. Recents / 
 - [x] App drawer (All Apps) with search
 - [x] Open / add-or-remove Home / App info / Uninstall from a long-press
 - [x] Refresh when apps are installed, updated, or removed (and drop missing Home pins)
+  - Process-lifetime `LauncherApps.Callback` (including load-complete) plus `PACKAGE_ADDED` / `REMOVED` broadcasts; All Apps retries after install so new apps are not missed; uninstalls are dropped from All Apps and Home pins without restarting
 - [x] Work-profile apps when the system exposes them
 - [x] Empty Home hint + first-run seed of a few apps
 - [x] Rotation / fold: Home still fills the screen
