@@ -56,13 +56,19 @@ fun isIgnoredForNudge(packageName: String, selfPackage: String): Boolean {
     return packageName.endsWith(".launcher")
 }
 
-fun dailyNudgeText(
+data class DailyNudge(
+    val packageName: String,
+    val usedMinutes: Int,
+    val text: String
+)
+
+fun dailyNudge(
     hasPermission: Boolean,
     minutesByPackage: Map<String, Int>,
     labels: Map<String, String>,
     selfPackage: String,
     minimumMinutes: Int = NUDGE_MIN_MINUTES
-): String? {
+): DailyNudge? {
     if (!hasPermission) return null
     val top = minutesByPackage.entries
         .filter { (pkg, minutes) ->
@@ -74,8 +80,26 @@ fun dailyNudgeText(
         ?: top.key.substringAfterLast('.').replaceFirstChar { char ->
             if (char.isLowerCase()) char.titlecase() else char.toString()
         }
-    return "${formatDuration(top.value)} on $label today"
+    return DailyNudge(
+        packageName = top.key,
+        usedMinutes = top.value,
+        text = "${formatDuration(top.value)} on $label today"
+    )
 }
+
+fun dailyNudgeText(
+    hasPermission: Boolean,
+    minutesByPackage: Map<String, Int>,
+    labels: Map<String, String>,
+    selfPackage: String,
+    minimumMinutes: Int = NUDGE_MIN_MINUTES
+): String? = dailyNudge(
+    hasPermission = hasPermission,
+    minutesByPackage = minutesByPackage,
+    labels = labels,
+    selfPackage = selfPackage,
+    minimumMinutes = minimumMinutes
+)?.text
 
 /**
  * A missing usage permission never blocks. A null or non-positive limit is "no limit".
