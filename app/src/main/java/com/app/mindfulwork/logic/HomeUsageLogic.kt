@@ -103,7 +103,13 @@ fun screenTimeRing(
 
 fun screenTimeDescription(ring: ScreenTimeRing): String =
     "Screen time today ${formatDuration(ring.usedMinutes)}, " +
-        "${ring.percent}% of your ${formatDuration(ring.limitMinutes)} limit"
+        "${ring.percent}% of your ${formatDuration(ring.limitMinutes)} daily limit"
+
+/** Small-caps caption beside the ring. Matches the Home date line's voice. */
+fun screenTimeLabel(ring: ScreenTimeRing): String =
+    "SCREEN TIME · ${formatDuration(ring.usedMinutes)}"
+
+fun screenTimeLabelShort(): String = "SCREEN TIME"
 
 fun edgeStatusDescription(nudgeText: String?, bar: NudgeBar?, streakText: String?): String {
     val parts = ArrayList<String>(2)

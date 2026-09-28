@@ -112,11 +112,27 @@ class HomeUsageLogicTest {
     }
 
     @Test
+    fun screenTimeLabelUsesTheDateLineVoice() {
+        val under = screenTimeRing(true, 126, 300)!!
+        assertEquals("SCREEN TIME · 2h 06m", screenTimeLabel(under))
+        assertEquals("SCREEN TIME", screenTimeLabelShort())
+        val over = screenTimeRing(true, 212, 180)!!
+        assertEquals("SCREEN TIME · 3h 32m", screenTimeLabel(over))
+        val minutesOnly = screenTimeRing(true, 8, 60)!!
+        assertEquals("SCREEN TIME · 8m", screenTimeLabel(minutesOnly))
+    }
+
+    @Test
     fun descriptionsStayInReadingOrder() {
         val ring = screenTimeRing(true, 126, 300)!!
         assertEquals(
-            "Screen time today 2h 06m, 42% of your 5h 00m limit",
+            "Screen time today 2h 06m, 42% of your 5h 00m daily limit",
             screenTimeDescription(ring)
+        )
+        val over = screenTimeRing(true, 212, 180)!!
+        assertEquals(
+            "Screen time today 3h 32m, 118% of your 3h 00m daily limit",
+            screenTimeDescription(over)
         )
         val bar = nudgeBar("com.example.instagram", 70, mapOf("com.example.instagram" to 120), 300)!!
         assertEquals(

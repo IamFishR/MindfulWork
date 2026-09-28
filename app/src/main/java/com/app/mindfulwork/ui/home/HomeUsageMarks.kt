@@ -5,8 +5,13 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -34,6 +39,8 @@ import com.app.mindfulwork.logic.NudgeBar
 import com.app.mindfulwork.logic.ScreenTimeRing
 import com.app.mindfulwork.logic.edgeStatusDescription
 import com.app.mindfulwork.logic.screenTimeDescription
+import com.app.mindfulwork.logic.screenTimeLabel
+import com.app.mindfulwork.logic.screenTimeLabelShort
 import com.app.mindfulwork.ui.motion.LocalReducedMotion
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
@@ -65,6 +72,30 @@ fun HomeScreenTimeRing(
     animationProgress: Float? = null,
     modifier: Modifier = Modifier
 ) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clearAndSetSemantics {
+                contentDescription = screenTimeDescription(ring)
+            },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ScreenTimeRingMark(ring = ring, animationProgress = animationProgress)
+        Spacer(Modifier.width(10.dp))
+        ScreenTimeCaption(
+            full = screenTimeLabel(ring),
+            short = screenTimeLabelShort(),
+            modifier = Modifier.weight(1f, fill = false)
+        )
+    }
+}
+
+@Composable
+private fun ScreenTimeRingMark(
+    ring: ScreenTimeRing,
+    animationProgress: Float?
+) {
     val colors = LocalGeistColors.current
     val mono = LocalMonochrome.current
     val reveal = firstReveal(animationProgress)
@@ -72,11 +103,7 @@ fun HomeScreenTimeRing(
     val sweep = (ring.arcFraction * reveal * 360f).coerceIn(0f, 360f)
     val fill = if (ring.overLimit && !mono) colors.warning else colors.textPrimary
     Box(
-        modifier = modifier
-            .size(48.dp)
-            .clearAndSetSemantics {
-                contentDescription = screenTimeDescription(ring)
-            },
+        modifier = Modifier.size(48.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -125,6 +152,62 @@ fun HomeScreenTimeRing(
             )
         )
     }
+}
+
+/**
+ * Date-line style caption. Prefers "SCREEN TIME · 2h 06m"; drops the used
+ * time when the left column is too narrow, then ellipsizes the caption.
+ */
+@Composable
+private fun ScreenTimeCaption(
+    full: String,
+    short: String,
+    modifier: Modifier = Modifier
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            ScreenTimeCaptionText(full)
+            ScreenTimeCaptionText(short)
+        }
+    ) { measurables, constraints ->
+        val fullPlaceable = measurables[0].measure(
+            Constraints(
+                maxWidth = Constraints.Infinity,
+                maxHeight = constraints.maxHeight
+            )
+        )
+        val shortPlaceable = measurables[1].measure(
+            Constraints(
+                maxWidth = constraints.maxWidth,
+                maxHeight = constraints.maxHeight
+            )
+        )
+        val chosen = if (!constraints.hasBoundedWidth || fullPlaceable.width <= constraints.maxWidth) {
+            fullPlaceable
+        } else {
+            shortPlaceable
+        }
+        layout(chosen.width, chosen.height) {
+            chosen.place(0, 0)
+        }
+    }
+}
+
+@Composable
+private fun ScreenTimeCaptionText(text: String) {
+    val colors = LocalGeistColors.current
+    Text(
+        text = text,
+        color = colors.textSecondary,
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Normal,
+        fontSize = 10.sp,
+        letterSpacing = 1.0.sp,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 /**
