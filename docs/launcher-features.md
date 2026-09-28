@@ -62,7 +62,7 @@ MindfulWork should behave as a real Home app, not a regular activity. Recents / 
 - [x] A–Z rail enlarges the letter under the thumb, shows a round preview, and ticks haptics only when the letter changes
 - [x] Opening an app from Home, All apps, Recents, or a quick slot checks that app’s limit first. At or over the limit, a breathing screen (4s in / 4s out) appears, then **Open anyway** or **Close**. Back closes. No usage permission means no pause. Apps opened outside MindfulWork are not watched
 - [x] Focus score counts up from 0 and the ring fills over about a second. Reduced motion shows the final score
-- [x] Light / dark / monochrome crossfade. Reduced motion snaps
+- [x] Light / dark / monochrome crossfade by fading the previous frame out (~350 ms). Reduced motion snaps
 - [x] Home shows one line such as “1h 10m on Instagram today” for the top real app at 10 minutes or more
 - [x] “3 days calmer” (or “1 day calmer”) when each recent day, including today, stayed under every limit that exists. Needs usage access and at least one limit. Stored locally so it survives restarts
 - [x] Fresh installs get a 3-step setup (up to 5 Home apps, one optional limit, theme). Existing installs get a dismissible hint once, and Settings always has Quick setup

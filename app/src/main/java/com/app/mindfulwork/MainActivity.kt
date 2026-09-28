@@ -14,12 +14,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -46,6 +46,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.app.mindfulwork.data.AppUsage
 import com.app.mindfulwork.data.BuiltinQuickAction
+import com.app.mindfulwork.data.ThemeMode
 import com.app.mindfulwork.data.QuickApps
 import com.app.mindfulwork.data.ResolvedQuickSlot
 import com.app.mindfulwork.launcher.HomeRole
@@ -63,6 +64,7 @@ import com.app.mindfulwork.ui.settings.QuickAppsScreen
 import com.app.mindfulwork.ui.settings.SettingsScreen
 import com.app.mindfulwork.ui.stats.StatsScreen
 import com.app.mindfulwork.ui.theme.MindfulWorkTheme
+import com.app.mindfulwork.ui.theme.ThemeCrossfade
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -74,42 +76,53 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val reducedMotion = remember { isReducedMotion(contentResolver) }
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (state.settings.themeMode) {
+                ThemeMode.System -> systemDark
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
+            }
             RefreshOnResume(onResume = viewModel::refresh)
             CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
-                MindfulWorkTheme(
-                    themeMode = state.settings.themeMode,
+                ThemeCrossfade(
+                    dark = dark,
                     monochrome = state.settings.monochrome
-                ) {
-                    val saturation = animatedSaturation(state.settings.monochrome)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
-                            .saturationMatrix(saturation)
+                ) { shownDark, shownMono ->
+                    MindfulWorkTheme(
+                        themeMode = if (shownDark) ThemeMode.Dark else ThemeMode.Light,
+                        monochrome = shownMono,
+                        statusBarDark = dark
                     ) {
-                        WallpaperLayer(opacityPercent = state.settings.wallpaperOpacity)
-                        MindfulWorkNav(activity = this@MainActivity, viewModel = viewModel, state = state)
-                        state.breathing?.let { prompt ->
-                            BreathingPauseScreen(
-                                appLabel = prompt.label,
-                                usedMinutes = prompt.usedMinutes,
-                                limitMinutes = prompt.limitMinutes,
-                                onOpenAnyway = viewModel::openAnyway,
-                                onClose = viewModel::closeBreathing
-                            )
-                        }
-                        if (state.onboarding == OnboardingPresentation.Full) {
-                            OnboardingScreen(
-                                apps = state.apps,
-                                selectedHomeIds = state.settings.homePackages,
-                                themeMode = state.settings.themeMode,
-                                monochrome = state.settings.monochrome,
-                                onHomeSelection = viewModel::applyOnboardingHome,
-                                onSetLimit = { pkg, minutes -> viewModel.setAppLimit(pkg, minutes) },
-                                onThemeMode = viewModel::setThemeMode,
-                                onMonochrome = viewModel::setMonochrome,
-                                onFinished = viewModel::finishOnboarding
-                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
+                                .saturationMatrix(if (shownMono) 0f else 1f)
+                        ) {
+                            WallpaperLayer(opacityPercent = state.settings.wallpaperOpacity)
+                            MindfulWorkNav(activity = this@MainActivity, viewModel = viewModel, state = state)
+                            state.breathing?.let { prompt ->
+                                BreathingPauseScreen(
+                                    appLabel = prompt.label,
+                                    usedMinutes = prompt.usedMinutes,
+                                    limitMinutes = prompt.limitMinutes,
+                                    onOpenAnyway = viewModel::openAnyway,
+                                    onClose = viewModel::closeBreathing
+                                )
+                            }
+                            if (state.onboarding == OnboardingPresentation.Full) {
+                                OnboardingScreen(
+                                    apps = state.apps,
+                                    selectedHomeIds = state.settings.homePackages,
+                                    themeMode = state.settings.themeMode,
+                                    monochrome = state.settings.monochrome,
+                                    onHomeSelection = viewModel::applyOnboardingHome,
+                                    onSetLimit = { pkg, minutes -> viewModel.setAppLimit(pkg, minutes) },
+                                    onThemeMode = viewModel::setThemeMode,
+                                    onMonochrome = viewModel::setMonochrome,
+                                    onFinished = viewModel::finishOnboarding
+                                )
+                            }
                         }
                     }
                 }
@@ -136,21 +149,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         window.decorView.clearOpaque()
-    }
-}
-
-@Composable
-private fun animatedSaturation(monochrome: Boolean): Float {
-    val reduced = LocalReducedMotion.current
-    val animated by animateFloatAsState(
-        targetValue = if (monochrome) 0f else 1f,
-        animationSpec = tween(durationMillis = 360),
-        label = "monochrome"
-    )
-    return if (reduced) {
-        if (monochrome) 0f else 1f
-    } else {
-        animated
     }
 }
 
