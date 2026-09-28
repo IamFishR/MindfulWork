@@ -63,6 +63,7 @@ import com.app.mindfulwork.ui.pause.BreathingPauseScreen
 import com.app.mindfulwork.ui.settings.QuickAppsScreen
 import com.app.mindfulwork.ui.settings.SettingsScreen
 import com.app.mindfulwork.ui.stats.StatsScreen
+import com.app.mindfulwork.ui.theme.LocalMonochrome
 import com.app.mindfulwork.ui.theme.MindfulWorkTheme
 import com.app.mindfulwork.ui.theme.ThemeCrossfade
 
@@ -88,11 +89,12 @@ class MainActivity : ComponentActivity() {
                     dark = dark,
                     monochrome = state.settings.monochrome
                 ) { shownDark, shownMono ->
-                    MindfulWorkTheme(
-                        themeMode = if (shownDark) ThemeMode.Dark else ThemeMode.Light,
-                        monochrome = shownMono,
-                        statusBarDark = dark
-                    ) {
+                    CompositionLocalProvider(LocalMonochrome provides shownMono) {
+                        MindfulWorkTheme(
+                            themeMode = if (shownDark) ThemeMode.Dark else ThemeMode.Light,
+                            monochrome = shownMono,
+                            statusBarDark = dark
+                        ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -123,6 +125,7 @@ class MainActivity : ComponentActivity() {
                                     onFinished = viewModel::finishOnboarding
                                 )
                             }
+                        }
                         }
                     }
                 }
@@ -271,7 +274,9 @@ private fun MindfulWorkNav(
                 },
                 onExpandNotifications = viewModel::expandNotifications,
                 nudgeText = state.nudgeText,
+                nudgeBar = state.nudgeBar,
                 streakText = state.streakText,
+                screenTime = state.screenTime,
                 showQuickSetupHint = state.onboarding == OnboardingPresentation.Hint,
                 onTryQuickSetup = viewModel::startQuickSetup,
                 onDismissQuickSetup = viewModel::dismissQuickSetupHint,

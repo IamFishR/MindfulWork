@@ -4,7 +4,7 @@ Kotlin + Jetpack Compose home launcher (`com.app.mindfulwork`). Rebuilt from scr
 
 ## Screens
 
-- **Home (MENU)** — daily quote, chosen app list, clock, a quiet line for today’s top app, and a calm-day streak when you’ve stayed under your limits. Long-press a Home app to set a limit, hide it, or view its usage. Long-press empty space for Settings. **All apps** opens the full drawer.
+- **Home (MENU)** — daily quote, chosen app list, clock with a screen-time ring, and the top-app line plus calm-day streak turned up the right edge above the quick apps. Long-press a Home app to set a limit, hide it, or view its usage. Long-press empty space for Settings. **All apps** opens the full drawer.
 - **Settings** — quick setup, edit which apps appear on Home, hide icons, monochrome, light/dark/system (Geist, crossfaded), daily limit, batch notifications, reset.
 - **Usage Insights** — screen time, hourly chart, top distractions with per-app limits, focus score with a ring.
 - **Breathing pause** — if you open an app from MindfulWork and today’s time is already at that app’s limit, a short breathing screen asks you to open it anyway or go back.

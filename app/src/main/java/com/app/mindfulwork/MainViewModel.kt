@@ -15,8 +15,12 @@ import com.app.mindfulwork.launcher.HomeRole
 import com.app.mindfulwork.launcher.NotificationShade
 import com.app.mindfulwork.logic.OnboardingPresentation
 import com.app.mindfulwork.logic.OnboardingSignals
-import com.app.mindfulwork.logic.dailyNudgeText
+import com.app.mindfulwork.logic.NudgeBar
+import com.app.mindfulwork.logic.ScreenTimeRing
+import com.app.mindfulwork.logic.dailyNudge
 import com.app.mindfulwork.logic.isGenuinelyFresh
+import com.app.mindfulwork.logic.nudgeBar
+import com.app.mindfulwork.logic.screenTimeRing
 import com.app.mindfulwork.logic.isOverAppLimit
 import com.app.mindfulwork.logic.mergeCalmDays
 import com.app.mindfulwork.logic.onboardingPresentation
@@ -73,7 +77,9 @@ data class UiState(
     val showSetHomePrompt: Boolean = false,
     val recent: RecentAppsState = RecentAppsState(),
     val nudgeText: String? = null,
+    val nudgeBar: NudgeBar? = null,
     val streakText: String? = null,
+    val screenTime: ScreenTimeRing? = null,
     val breathing: BreathingPrompt? = null,
     val undoHide: UndoHide? = null,
     val usageHighlightPackage: String? = null,
@@ -117,6 +123,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> onboardingPresentation(signals)
         }
         val labels = appList.associate { it.packageName to it.label }
+        val nudge = dailyNudge(
+            hasPermission = usageSnap.hasPermission,
+            minutesByPackage = usageSnap.minutesByPackage,
+            labels = labels,
+            selfPackage = app.packageName
+        )
         UiState(
             settings = settings,
             apps = appList,
@@ -124,11 +136,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isDefaultHome = sess.isDefaultHome,
             showSetHomePrompt = sess.showSetHomePrompt,
             recent = sess.recent,
-            nudgeText = dailyNudgeText(
+            nudgeText = nudge?.text,
+            nudgeBar = nudge?.let {
+                nudgeBar(
+                    packageName = it.packageName,
+                    usedMinutes = it.usedMinutes,
+                    appLimitsMinutes = settings.appLimitsMinutes,
+                    dailyLimitMinutes = settings.dailyLimitMinutes
+                )
+            },
+            screenTime = screenTimeRing(
                 hasPermission = usageSnap.hasPermission,
-                minutesByPackage = usageSnap.minutesByPackage,
-                labels = labels,
-                selfPackage = app.packageName
+                todayMinutes = usageSnap.todayMinutes,
+                dailyLimitMinutes = settings.dailyLimitMinutes
             ),
             streakText = visibleStreakCaption(
                 hasPermission = usageSnap.hasPermission,

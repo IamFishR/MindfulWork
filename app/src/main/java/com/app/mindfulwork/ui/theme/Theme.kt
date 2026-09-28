@@ -19,6 +19,9 @@ import com.app.mindfulwork.data.ThemeMode
 
 val LocalGeistColors = staticCompositionLocalOf { geistColors(dark = false) }
 
+/** True when the activity is drawing the greyscale filter. Tokens stay colored. */
+val LocalMonochrome = staticCompositionLocalOf { false }
+
 @Composable
 fun MindfulWorkTheme(
     themeMode: ThemeMode,

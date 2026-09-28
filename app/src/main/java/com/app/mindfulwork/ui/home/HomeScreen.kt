@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -53,6 +55,8 @@ import com.app.mindfulwork.data.BuiltinQuickAction
 import com.app.mindfulwork.data.InstalledApp
 import com.app.mindfulwork.data.Quote
 import com.app.mindfulwork.data.ResolvedQuickSlot
+import com.app.mindfulwork.logic.NudgeBar
+import com.app.mindfulwork.logic.ScreenTimeRing
 import com.app.mindfulwork.ui.apps.AppActionSheet
 import com.app.mindfulwork.ui.apps.AppLimitDialog
 import com.app.mindfulwork.ui.components.swipeDownFromTop
@@ -85,7 +89,9 @@ fun HomeScreen(
     onOpenAllApps: () -> Unit,
     onExpandNotifications: () -> Unit,
     nudgeText: String? = null,
+    nudgeBar: NudgeBar? = null,
     streakText: String? = null,
+    screenTime: ScreenTimeRing? = null,
     showQuickSetupHint: Boolean = false,
     onTryQuickSetup: () -> Unit = {},
     onDismissQuickSetup: () -> Unit = {},
@@ -99,7 +105,9 @@ fun HomeScreen(
     onExpireUndo: () -> Unit = {},
     clockTime: LocalTime? = null,
     clockDate: LocalDate? = null,
-    previewActionsForLabel: String? = null
+    previewActionsForLabel: String? = null,
+    ringAnimationProgress: Float? = null,
+    nudgeBarAnimationProgress: Float? = null
 ) {
     val colors = LocalGeistColors.current
     var actionsFor by remember(previewActionsForLabel) {
@@ -170,96 +178,115 @@ fun HomeScreen(
                     }
 
                     Spacer(Modifier.height(32.dp))
-                    Column(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        if (apps.isEmpty()) {
-                            Text(
-                                text = "Long-press an app in All apps to pin it here.",
-                                color = colors.textMuted,
-                                fontFamily = GeistSans,
-                                fontSize = 13.sp,
-                                modifier = Modifier
-                                    .clickable(
-                                        indication = null,
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        onClick = onOpenAllApps
-                                    )
-                                    .padding(vertical = 12.dp)
-                            )
-                        }
-                        apps.forEach { app ->
-                            HomeAppRow(
-                                label = app.label,
-                                icon = app.icon,
-                                hideIcons = hideIcons,
-                                pinned = isPinned(app),
-                                onClick = { onLaunch(app) },
-                                onLongClick = { actionsFor = app }
-                            )
-                        }
-                        HomeAppRow(
-                            label = "All apps",
-                            icon = null,
-                            hideIcons = true,
-                            muted = true,
-                            onClick = onOpenAllApps
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp, top = 8.dp),
-                        verticalAlignment = Alignment.Bottom
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = time,
-                                color = colors.textPrimary,
-                                fontFamily = GeistSans,
-                                fontWeight = FontWeight.Thin,
-                                fontSize = 48.sp,
-                                letterSpacing = (-1.4).sp,
-                                lineHeight = 48.sp
-                            )
-                            if (nudgeText != null) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = nudgeText,
-                                    color = colors.textSecondary,
-                                    fontFamily = GeistSans,
-                                    fontWeight = FontWeight.Normal,
-                                    fontSize = 13.sp
+                        // Leave the dock, a sliver of the list, and the clock column.
+                        // Anything taller than this ellipsizes; under 72.dp the lines hide.
+                        val edgeRoom = maxHeight - 168.dp
+                        val showEdge = edgeRoom >= 72.dp &&
+                            (!nudgeText.isNullOrBlank() || !streakText.isNullOrBlank())
+                        val edgeCap = if (showEdge) edgeRoom.coerceAtMost(260.dp) else 0.dp
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                if (apps.isEmpty()) {
+                                    Text(
+                                        text = "Long-press an app in All apps to pin it here.",
+                                        color = colors.textMuted,
+                                        fontFamily = GeistSans,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier
+                                            .clickable(
+                                                indication = null,
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                onClick = onOpenAllApps
+                                            )
+                                            .padding(vertical = 12.dp)
+                                    )
+                                }
+                                apps.forEach { app ->
+                                    HomeAppRow(
+                                        label = app.label,
+                                        icon = app.icon,
+                                        hideIcons = hideIcons,
+                                        pinned = isPinned(app),
+                                        onClick = { onLaunch(app) },
+                                        onLongClick = { actionsFor = app }
+                                    )
+                                }
+                                HomeAppRow(
+                                    label = "All apps",
+                                    icon = null,
+                                    hideIcons = true,
+                                    muted = true,
+                                    onClick = onOpenAllApps
                                 )
                             }
-                            Text(
-                                text = date,
-                                color = colors.textSecondary,
-                                fontFamily = GeistSans,
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 10.sp,
-                                letterSpacing = 1.0.sp,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                            if (streakText != null) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = streakText,
-                                    color = colors.textMuted,
-                                    fontFamily = GeistSans,
-                                    fontWeight = FontWeight.Normal,
-                                    fontSize = 12.sp
-                                )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp, top = 12.dp),
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    if (screenTime != null) {
+                                        HomeScreenTimeRing(
+                                            ring = screenTime,
+                                            animationProgress = ringAnimationProgress
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                    }
+                                    Text(
+                                        text = time,
+                                        color = colors.textPrimary,
+                                        fontFamily = GeistSans,
+                                        fontWeight = FontWeight.Thin,
+                                        fontSize = 48.sp,
+                                        letterSpacing = (-1.4).sp,
+                                        lineHeight = 48.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = date,
+                                        color = colors.textSecondary,
+                                        fontFamily = GeistSans,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 10.sp,
+                                        letterSpacing = 1.0.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    if (showEdge) {
+                                        HomeEdgeStatus(
+                                            nudgeText = nudgeText,
+                                            nudgeBar = nudgeBar,
+                                            streakText = streakText,
+                                            maxLength = edgeCap,
+                                            barAnimationProgress = nudgeBarAnimationProgress
+                                        )
+                                        Spacer(Modifier.height(18.dp))
+                                    }
+                                    QuickAppsDock(
+                                        slots = quickSlots,
+                                        onClick = onQuickSlot,
+                                        onLongClick = { app -> actionsFor = app }
+                                    )
+                                }
                             }
                         }
-                        QuickAppsDock(
-                            slots = quickSlots,
-                            onClick = onQuickSlot,
-                            onLongClick = { app -> actionsFor = app }
-                        )
                     }
                 }
         actionsFor?.let { app ->
