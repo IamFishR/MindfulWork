@@ -24,8 +24,8 @@ android {
         applicationId = "com.app.mindfulwork"
         minSdk = 26
         targetSdk = 36
-        versionCode = 106
-        versionName = "1.0.6"
+        versionCode = 107
+        versionName = "1.0.7"
     }
 
     signingConfigs {
@@ -79,4 +79,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
+
+    testImplementation(libs.junit)
 }
