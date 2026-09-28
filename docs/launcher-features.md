@@ -12,6 +12,11 @@ MindfulWork should behave as a real Home app, not a regular activity. Recents / 
 - All Apps search
 - All Apps **Recent** section (apps opened recently, from Usage access)
 - Home bottom-right icons are three quick apps (Phone, Settings, Camera by default)
+- Daily nudge under the clock (top app today, hidden under 10 minutes or without usage access)
+- Calm streak when recent days stayed under the daily limit and every per-app limit
+- Breathing pause before opening an app that is already at its per-app limit (launches from MindfulWork only)
+- Short first-run setup, or a one-time “quick setup” hint for existing installs, plus Settings → Quick setup
+- Focus score counts up inside a thin ring; theme changes crossfade; All apps rises in and the A–Z rail previews the letter under your thumb
 
 ## Basic Home behavior (this round)
 
@@ -50,6 +55,18 @@ MindfulWork should behave as a real Home app, not a regular activity. Recents / 
 - [x] Choices persist across restarts. A removed app falls back to that slot’s default
 - [x] Long-press a filled app icon for the usual app actions
 - [x] Settings and Usage Insights keep their Home / Stats / Settings navigation icons, so screen time stays one tap from Settings
+
+## Calm layer (1.0.7)
+
+- [x] All apps list rises and fades in over about 360ms. Remove animations shows the list immediately
+- [x] A–Z rail enlarges the letter under the thumb, shows a round preview, and ticks haptics only when the letter changes
+- [x] Opening an app from Home, All apps, Recents, or a quick slot checks that app’s limit first. At or over the limit, a breathing screen (4s in / 4s out) appears, then **Open anyway** or **Close**. Back closes. No usage permission means no pause. Apps opened outside MindfulWork are not watched
+- [x] Focus score counts up from 0 and the ring fills over about a second. Reduced motion shows the final score
+- [x] Light / dark / monochrome crossfade. Reduced motion snaps
+- [x] Home shows one line such as “1h 10m on Instagram today” for the top real app at 10 minutes or more
+- [x] “3 days calmer” (or “1 day calmer”) when each recent day, including today, stayed under every limit that exists. Needs usage access and at least one limit. Stored locally so it survives restarts
+- [x] Fresh installs get a 3-step setup (up to 5 Home apps, one optional limit, theme). Existing installs get a dismissible hint once, and Settings always has Quick setup
+- [x] Long-press a Home app for Set limit, Hide (with Undo), and View usage. Long-press on empty Home still opens Settings
 
 ## Advanced / later (not required to “be a launcher”)
 
