@@ -197,7 +197,7 @@ private fun EditRow(
 }
 
 @Composable
-private fun AppLimitDialog(
+fun AppLimitDialog(
     label: String,
     initial: Int?,
     onDismiss: () -> Unit,

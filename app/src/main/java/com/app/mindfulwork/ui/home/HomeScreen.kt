@@ -2,6 +2,7 @@ package com.app.mindfulwork.ui.home
 
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -36,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,7 +54,9 @@ import com.app.mindfulwork.data.InstalledApp
 import com.app.mindfulwork.data.Quote
 import com.app.mindfulwork.data.ResolvedQuickSlot
 import com.app.mindfulwork.ui.apps.AppActionSheet
+import com.app.mindfulwork.ui.apps.AppLimitDialog
 import com.app.mindfulwork.ui.components.swipeDownFromTop
+import com.app.mindfulwork.ui.onboarding.QuickSetupHint
 import com.app.mindfulwork.ui.components.swipeHorizontally
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
@@ -77,18 +83,47 @@ fun HomeScreen(
     onQuickSlot: (ResolvedQuickSlot) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAllApps: () -> Unit,
-    onExpandNotifications: () -> Unit
+    onExpandNotifications: () -> Unit,
+    nudgeText: String? = null,
+    streakText: String? = null,
+    showQuickSetupHint: Boolean = false,
+    onTryQuickSetup: () -> Unit = {},
+    onDismissQuickSetup: () -> Unit = {},
+    onHideHome: (InstalledApp) -> Unit = {},
+    onViewUsage: (InstalledApp) -> Unit = {},
+    onSetLimit: (String, Int?) -> Unit = { _, _ -> },
+    appLimits: Map<String, Int> = emptyMap(),
+    undoKey: String? = null,
+    undoLabel: String? = null,
+    onUndoHide: () -> Unit = {},
+    onExpireUndo: () -> Unit = {},
+    clockTime: LocalTime? = null,
+    clockDate: LocalDate? = null,
+    previewActionsForLabel: String? = null
 ) {
     val colors = LocalGeistColors.current
-    var actionsFor by remember { mutableStateOf<InstalledApp?>(null) }
-    val now by produceState(initialValue = LocalTime.now()) {
+    var actionsFor by remember(previewActionsForLabel) {
+        mutableStateOf(apps.firstOrNull { it.label == previewActionsForLabel })
+    }
+    var limitFor by remember { mutableStateOf<InstalledApp?>(null) }
+    LaunchedEffect(undoKey) {
+        if (undoKey != null) {
+            delay(4_000)
+            onExpireUndo()
+        }
+    }
+    val now by produceState(initialValue = clockTime ?: LocalTime.now(), clockTime) {
+        if (clockTime != null) {
+            value = clockTime
+            return@produceState
+        }
         while (true) {
             value = LocalTime.now()
             delay(1_000)
         }
     }
     val time = now.format(DateTimeFormatter.ofPattern("H:mm"))
-    val date = formatHomeDate(LocalDate.now())
+    val date = formatHomeDate(clockDate ?: LocalDate.now())
 
     Box(
         modifier = Modifier
@@ -129,6 +164,10 @@ fun HomeScreen(
                         fontSize = 10.sp,
                         letterSpacing = 1.1.sp
                     )
+                    if (showQuickSetupHint) {
+                        Spacer(Modifier.height(16.dp))
+                        QuickSetupHint(onTry = onTryQuickSetup, onDismiss = onDismissQuickSetup)
+                    }
 
                     Spacer(Modifier.height(32.dp))
                     Column(
@@ -186,14 +225,35 @@ fun HomeScreen(
                                 letterSpacing = (-1.4).sp,
                                 lineHeight = 48.sp
                             )
+                            if (nudgeText != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = nudgeText,
+                                    color = colors.textSecondary,
+                                    fontFamily = GeistSans,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 13.sp
+                                )
+                            }
                             Text(
                                 text = date,
                                 color = colors.textSecondary,
                                 fontFamily = GeistSans,
                                 fontWeight = FontWeight.Normal,
                                 fontSize = 10.sp,
-                                letterSpacing = 1.0.sp
+                                letterSpacing = 1.0.sp,
+                                modifier = Modifier.padding(top = 4.dp)
                             )
+                            if (streakText != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = streakText,
+                                    color = colors.textMuted,
+                                    fontFamily = GeistSans,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                         QuickAppsDock(
                             slots = quickSlots,
@@ -205,7 +265,7 @@ fun HomeScreen(
         actionsFor?.let { app ->
             AppActionSheet(
                 app = app,
-                onHome = true,
+                onHome = apps.any { it.id == app.id },
                 pinned = isPinned(app),
                 canUninstall = canUninstall(app),
                 onOpen = {
@@ -228,7 +288,62 @@ fun HomeScreen(
                     onUninstall(app)
                     actionsFor = null
                 },
-                onDismiss = { actionsFor = null }
+                onDismiss = { actionsFor = null },
+                onSetLimit = {
+                    limitFor = app
+                    actionsFor = null
+                },
+                onHide = {
+                    onHideHome(app)
+                    actionsFor = null
+                },
+                onViewUsage = {
+                    onViewUsage(app)
+                    actionsFor = null
+                }
+            )
+        }
+        if (undoLabel != null && actionsFor == null && limitFor == null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 18.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.textPrimary)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$undoLabel hidden",
+                    color = colors.background,
+                    fontFamily = GeistSans,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Undo",
+                    color = colors.background,
+                    fontFamily = GeistSans,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    modifier = Modifier.clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = onUndoHide
+                    )
+                )
+            }
+        }
+        limitFor?.let { app ->
+            AppLimitDialog(
+                label = app.label,
+                initial = appLimits[app.packageName],
+                onDismiss = { limitFor = null },
+                onSave = { minutes ->
+                    onSetLimit(app.packageName, minutes)
+                    limitFor = null
+                }
             )
         }
     }

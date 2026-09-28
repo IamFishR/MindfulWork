@@ -1,5 +1,9 @@
 package com.app.mindfulwork.ui.stats
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +18,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,10 +39,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.app.mindfulwork.data.AppUsage
 import com.app.mindfulwork.data.UsageSnapshot
+import com.app.mindfulwork.ui.motion.LocalReducedMotion
+import kotlin.math.roundToInt
 import com.app.mindfulwork.ui.components.LauncherDock
 import com.app.mindfulwork.ui.components.LauncherTab
 import com.app.mindfulwork.ui.components.ScreenHeader
@@ -46,13 +58,17 @@ import com.app.mindfulwork.util.formatDuration
 import com.app.mindfulwork.util.formatLimit
 import com.app.mindfulwork.util.formatPercentDelta
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun StatsScreen(
     usage: UsageSnapshot,
     onBack: () -> Unit,
     onRequestUsageAccess: () -> Unit,
     onOpenHome: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    streakText: String? = null,
+    scoreAnimationProgress: Float? = null,
+    highlight: AppUsage? = null
 ) {
     val colors = LocalGeistColors.current
     var showInfo by remember { mutableStateOf(false) }
@@ -192,7 +208,13 @@ fun StatsScreen(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
             Spacer(Modifier.height(8.dp))
-            val distractions = usage.topApps
+            val distractions = remember(usage.topApps, highlight) {
+                when {
+                    highlight == null -> usage.topApps
+                    usage.topApps.any { it.packageName == highlight.packageName } -> usage.topApps
+                    else -> listOf(highlight) + usage.topApps
+                }
+            }
             if (distractions.isEmpty()) {
                 Text(
                     text = if (usage.hasPermission) "No usage recorded yet today." else "Usage access is required.",
@@ -203,9 +225,17 @@ fun StatsScreen(
                 )
             } else {
                 distractions.forEach { app ->
+                    val marked = highlight?.packageName == app.packageName
+                    val bring = remember(app.packageName) { BringIntoViewRequester() }
+                    LaunchedEffect(marked) {
+                        if (marked) bring.bringIntoView()
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(if (marked) Modifier.bringIntoViewRequester(bring) else Modifier)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (marked) colors.surface else colors.background.copy(alpha = 0f))
                             .padding(horizontal = 4.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.Top
                     ) {
@@ -264,15 +294,10 @@ fun StatsScreen(
                                 .clickable { showInfo = true }
                         )
                     }
-                    Text(
-                        text = usage.focusScore.toString().padStart(2, '0').let {
-                            if (usage.hasPermission) usage.focusScore.toString() else "—"
-                        },
-                        color = colors.invertedText,
-                        fontFamily = GeistSans,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 64.sp,
-                        letterSpacing = (-2).sp
+                    FocusScoreRing(
+                        score = usage.focusScore,
+                        hasPermission = usage.hasPermission,
+                        progressOverride = scoreAnimationProgress
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -282,6 +307,15 @@ fun StatsScreen(
                         fontSize = 15.sp,
                         lineHeight = 22.sp
                     )
+                    if (streakText != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = streakText,
+                            color = colors.invertedMuted,
+                            fontFamily = GeistSans,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             }
 
@@ -337,6 +371,71 @@ fun StatsScreen(
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Close", fontFamily = GeistSans) }
             }
+        )
+    }
+}
+
+@Composable
+private fun FocusScoreRing(
+    score: Int,
+    hasPermission: Boolean,
+    progressOverride: Float?
+) {
+    val colors = LocalGeistColors.current
+    val reduced = LocalReducedMotion.current
+    val anim = remember(score, hasPermission) {
+        Animatable(if (reduced || !hasPermission) 1f else 0f)
+    }
+    LaunchedEffect(score, hasPermission, reduced, progressOverride) {
+        if (progressOverride != null) return@LaunchedEffect
+        if (!hasPermission || reduced) {
+            anim.snapTo(1f)
+            return@LaunchedEffect
+        }
+        anim.snapTo(0f)
+        anim.animateTo(1f, tween(durationMillis = 1050, easing = FastOutSlowInEasing))
+    }
+    val progress = progressOverride?.coerceIn(0f, 1f) ?: anim.value
+    val shown = if (hasPermission) {
+        (score.coerceAtLeast(0) * progress).roundToInt().toString()
+    } else {
+        "—"
+    }
+    val sweep = if (hasPermission) (score.coerceIn(0, 100) / 100f) * progress * 360f else 0f
+    Box(
+        modifier = Modifier.size(156.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp)
+        ) {
+            val track = Stroke(width = 2.dp.toPx())
+            drawArc(
+                color = colors.invertedMuted.copy(alpha = 0.45f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = track
+            )
+            if (sweep > 0.4f) {
+                drawArc(
+                    color = colors.invertedText,
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
+        Text(
+            text = shown,
+            color = colors.invertedText,
+            fontFamily = GeistSans,
+            fontWeight = FontWeight.Normal,
+            fontSize = 52.sp,
+            letterSpacing = (-1.6).sp
         )
     }
 }

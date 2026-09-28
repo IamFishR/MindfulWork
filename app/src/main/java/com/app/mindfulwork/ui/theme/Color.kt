@@ -1,6 +1,7 @@
 package com.app.mindfulwork.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
  * Vercel Geist design tokens.
@@ -63,6 +64,30 @@ data class GeistColors(
     val chartFill: Color,
     val toggleOff: Color
 )
+
+fun blendGeist(from: GeistColors, to: GeistColors, fraction: Float): GeistColors {
+    val t = fraction.coerceIn(0f, 1f)
+    if (t <= 0f) return from
+    if (t >= 1f) return to
+    return GeistColors(
+        background = lerp(from.background, to.background, t),
+        backgroundMuted = lerp(from.backgroundMuted, to.backgroundMuted, t),
+        surface = lerp(from.surface, to.surface, t),
+        border = lerp(from.border, to.border, t),
+        textPrimary = lerp(from.textPrimary, to.textPrimary, t),
+        textSecondary = lerp(from.textSecondary, to.textSecondary, t),
+        textMuted = lerp(from.textMuted, to.textMuted, t),
+        invertedBackground = lerp(from.invertedBackground, to.invertedBackground, t),
+        invertedText = lerp(from.invertedText, to.invertedText, t),
+        invertedMuted = lerp(from.invertedMuted, to.invertedMuted, t),
+        success = lerp(from.success, to.success, t),
+        warning = lerp(from.warning, to.warning, t),
+        error = lerp(from.error, to.error, t),
+        accent = lerp(from.accent, to.accent, t),
+        chartFill = lerp(from.chartFill, to.chartFill, t),
+        toggleOff = lerp(from.toggleOff, to.toggleOff, t)
+    )
+}
 
 fun geistColors(dark: Boolean): GeistColors {
     return if (dark) {

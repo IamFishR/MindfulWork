@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,8 +23,10 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
@@ -41,15 +44,21 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.app.mindfulwork.data.AppUsage
 import com.app.mindfulwork.data.BuiltinQuickAction
 import com.app.mindfulwork.data.QuickApps
 import com.app.mindfulwork.data.ResolvedQuickSlot
 import com.app.mindfulwork.launcher.HomeRole
+import com.app.mindfulwork.logic.OnboardingPresentation
 import com.app.mindfulwork.ui.apps.AllAppsScreen
 import com.app.mindfulwork.ui.apps.EditAppListScreen
 import com.app.mindfulwork.ui.home.HomeScreen
 import com.app.mindfulwork.ui.home.SetHomePrompt
 import com.app.mindfulwork.ui.home.WallpaperLayer
+import com.app.mindfulwork.ui.motion.LocalReducedMotion
+import com.app.mindfulwork.ui.motion.isReducedMotion
+import com.app.mindfulwork.ui.onboarding.OnboardingScreen
+import com.app.mindfulwork.ui.pause.BreathingPauseScreen
 import com.app.mindfulwork.ui.settings.QuickAppsScreen
 import com.app.mindfulwork.ui.settings.SettingsScreen
 import com.app.mindfulwork.ui.stats.StatsScreen
@@ -64,19 +73,45 @@ class MainActivity : ComponentActivity() {
         makeWindowTranslucent()
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val reducedMotion = remember { isReducedMotion(contentResolver) }
             RefreshOnResume(onResume = viewModel::refresh)
-            MindfulWorkTheme(
-                themeMode = state.settings.themeMode,
-                monochrome = state.settings.monochrome
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
-                        .monochrome(state.settings.monochrome)
+            CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+                MindfulWorkTheme(
+                    themeMode = state.settings.themeMode,
+                    monochrome = state.settings.monochrome
                 ) {
-                    WallpaperLayer(opacityPercent = state.settings.wallpaperOpacity)
-                    MindfulWorkNav(activity = this@MainActivity, viewModel = viewModel, state = state)
+                    val saturation = animatedSaturation(state.settings.monochrome)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
+                            .saturationMatrix(saturation)
+                    ) {
+                        WallpaperLayer(opacityPercent = state.settings.wallpaperOpacity)
+                        MindfulWorkNav(activity = this@MainActivity, viewModel = viewModel, state = state)
+                        state.breathing?.let { prompt ->
+                            BreathingPauseScreen(
+                                appLabel = prompt.label,
+                                usedMinutes = prompt.usedMinutes,
+                                limitMinutes = prompt.limitMinutes,
+                                onOpenAnyway = viewModel::openAnyway,
+                                onClose = viewModel::closeBreathing
+                            )
+                        }
+                        if (state.onboarding == OnboardingPresentation.Full) {
+                            OnboardingScreen(
+                                apps = state.apps,
+                                selectedHomeIds = state.settings.homePackages,
+                                themeMode = state.settings.themeMode,
+                                monochrome = state.settings.monochrome,
+                                onHomeSelection = viewModel::applyOnboardingHome,
+                                onSetLimit = { pkg, minutes -> viewModel.setAppLimit(pkg, minutes) },
+                                onThemeMode = viewModel::setThemeMode,
+                                onMonochrome = viewModel::setMonochrome,
+                                onFinished = viewModel::finishOnboarding
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -104,9 +139,24 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun Modifier.monochrome(enabled: Boolean): Modifier {
-    if (!enabled) return this
-    val matrix = ColorMatrix().apply { setToSaturation(0f) }
+@Composable
+private fun animatedSaturation(monochrome: Boolean): Float {
+    val reduced = LocalReducedMotion.current
+    val animated by animateFloatAsState(
+        targetValue = if (monochrome) 0f else 1f,
+        animationSpec = tween(durationMillis = 360),
+        label = "monochrome"
+    )
+    return if (reduced) {
+        if (monochrome) 0f else 1f
+    } else {
+        animated
+    }
+}
+
+private fun Modifier.saturationMatrix(saturation: Float): Modifier {
+    if (saturation >= 0.999f) return this
+    val matrix = ColorMatrix().apply { setToSaturation(saturation.coerceIn(0f, 1f)) }
     return drawWithCache {
         val paint = Paint().apply {
             colorFilter = ColorFilter.colorMatrix(matrix)
@@ -160,7 +210,8 @@ private fun MindfulWorkNav(
     val requestHome = {
         homeRoleLauncher.launch(HomeRole.requestIntent(activity))
     }
-    if (state.showSetHomePrompt && !state.isDefaultHome) {
+    val showOnboarding = state.onboarding == OnboardingPresentation.Full
+    if (state.showSetHomePrompt && !state.isDefaultHome && !showOnboarding) {
         SetHomePrompt(
             onSetAsHome = requestHome,
             onLater = viewModel::snoozeHomePrompt
@@ -220,7 +271,23 @@ private fun MindfulWorkNav(
                         launchSingleTop = true
                     }
                 },
-                onExpandNotifications = viewModel::expandNotifications
+                onExpandNotifications = viewModel::expandNotifications,
+                nudgeText = state.nudgeText,
+                streakText = state.streakText,
+                showQuickSetupHint = state.onboarding == OnboardingPresentation.Hint,
+                onTryQuickSetup = viewModel::startQuickSetup,
+                onDismissQuickSetup = viewModel::dismissQuickSetupHint,
+                onHideHome = viewModel::hideHomeApp,
+                onViewUsage = { app ->
+                    viewModel.showUsage(app)
+                    openTab("stats")
+                },
+                onSetLimit = viewModel::setAppLimit,
+                appLimits = state.settings.appLimitsMinutes,
+                undoKey = state.undoHide?.storedId,
+                undoLabel = state.undoHide?.label,
+                onUndoHide = viewModel::undoHideHome,
+                onExpireUndo = viewModel::expireUndoHide
             )
         }
         composable("settings") {
@@ -241,17 +308,39 @@ private fun MindfulWorkNav(
                 onSetAsHome = requestHome,
                 onThemeMode = viewModel::setThemeMode,
                 onOpenHome = { openTab("home") },
-                onOpenStats = { openTab("stats") },
-                onReset = viewModel::resetAll
+                onOpenStats = {
+                    viewModel.clearUsageHighlight()
+                    openTab("stats")
+                },
+                onReset = viewModel::resetAll,
+                onQuickSetup = viewModel::startQuickSetup
             )
         }
         composable("stats") {
+            val highlightPkg = state.usageHighlightPackage
+            val highlight = highlightPkg?.let { pkg ->
+                state.usage.topApps.firstOrNull { it.packageName == pkg } ?: AppUsage(
+                    packageName = pkg,
+                    label = state.apps.firstOrNull { it.packageName == pkg }?.label
+                        ?: pkg.substringAfterLast('.'),
+                    minutes = state.usage.minutesByPackage[pkg] ?: 0,
+                    limitMinutes = state.settings.appLimitsMinutes[pkg]
+                )
+            }
             StatsScreen(
                 usage = state.usage,
-                onBack = { nav.popBackStack() },
+                onBack = {
+                    viewModel.clearUsageHighlight()
+                    nav.popBackStack()
+                },
                 onRequestUsageAccess = viewModel::openUsageAccess,
-                onOpenHome = { openTab("home") },
-                onOpenSettings = { openTab("settings") }
+                onOpenHome = {
+                    viewModel.clearUsageHighlight()
+                    openTab("home")
+                },
+                onOpenSettings = { openTab("settings") },
+                streakText = state.streakText,
+                highlight = highlight
             )
         }
         composable(

@@ -63,7 +63,8 @@ fun SettingsScreen(
     onThemeMode: (ThemeMode) -> Unit,
     onOpenHome: () -> Unit,
     onOpenStats: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    onQuickSetup: () -> Unit = {}
 ) {
     val colors = LocalGeistColors.current
     var showReset by remember { mutableStateOf(false) }
@@ -106,6 +107,18 @@ fun SettingsScreen(
             Hairline()
             Spacer(Modifier.height(16.dp))
             SectionLabel("Personalization")
+            SettingsRow(
+                title = "Quick setup",
+                subtitle = "Home apps, one limit, and a theme",
+                onClick = onQuickSetup,
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.textMuted
+                    )
+                }
+            )
             SettingsRow(
                 title = "Edit App List",
                 subtitle = "Select which apps appear on Home",

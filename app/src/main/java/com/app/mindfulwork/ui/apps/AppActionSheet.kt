@@ -19,9 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Launch
 import androidx.compose.material.icons.outlined.AddHome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
@@ -51,7 +54,10 @@ fun AppActionSheet(
     onTogglePin: () -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSetLimit: (() -> Unit)? = null,
+    onHide: (() -> Unit)? = null,
+    onViewUsage: (() -> Unit)? = null
 ) {
     val colors = LocalGeistColors.current
     BackHandler(onBack = onDismiss)
@@ -92,17 +98,27 @@ fun AppActionSheet(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
             )
             SheetRow("Open", Icons.AutoMirrored.Outlined.Launch, colors.textPrimary, onOpen)
+            if (onSetLimit != null) {
+                SheetRow("Set limit", Icons.Outlined.Timer, colors.textPrimary, onSetLimit)
+            }
+            if (onHide != null && onHome) {
+                SheetRow("Hide", Icons.Outlined.VisibilityOff, colors.textPrimary, onHide)
+            } else {
+                SheetRow(
+                    if (onHome) "Remove from Home" else "Add to Home",
+                    if (onHome) Icons.Outlined.Home else Icons.Outlined.AddHome,
+                    colors.textPrimary,
+                    onToggleHome
+                )
+            }
+            if (onViewUsage != null) {
+                SheetRow("View usage", Icons.Outlined.BarChart, colors.textPrimary, onViewUsage)
+            }
             SheetRow(
                 if (pinned) "Unpin" else "Pin to top",
                 if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                 colors.textPrimary,
                 onTogglePin
-            )
-            SheetRow(
-                if (onHome) "Remove from Home" else "Add to Home",
-                if (onHome) Icons.Outlined.Home else Icons.Outlined.AddHome,
-                colors.textPrimary,
-                onToggleHome
             )
             SheetRow("App info", Icons.Outlined.Info, colors.textPrimary, onAppInfo)
             if (canUninstall) {
