@@ -116,8 +116,8 @@ fun HomeScreenTimeRing(
                 fontFamily = GeistSans,
                 fontWeight = FontWeight.Medium,
                 fontSize = when {
-                    shownPercent >= 1000 -> 8.sp
-                    shownPercent >= 100 -> 9.sp
+                    shownPercent >= 10_000 -> 8.sp
+                    shownPercent >= 1_000 -> 9.sp
                     else -> 11.sp
                 },
                 fontFeatureSettings = "tnum",

@@ -95,37 +95,37 @@ class MainActivity : ComponentActivity() {
                             monochrome = shownMono,
                             statusBarDark = dark
                         ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
-                                .saturationMatrix(if (shownMono) 0f else 1f)
-                        ) {
-                            WallpaperLayer(opacityPercent = state.settings.wallpaperOpacity)
-                            MindfulWorkNav(activity = this@MainActivity, viewModel = viewModel, state = state)
-                            state.breathing?.let { prompt ->
-                                BreathingPauseScreen(
-                                    appLabel = prompt.label,
-                                    usedMinutes = prompt.usedMinutes,
-                                    limitMinutes = prompt.limitMinutes,
-                                    onOpenAnyway = viewModel::openAnyway,
-                                    onClose = viewModel::closeBreathing
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
+                                    .saturationMatrix(if (shownMono) 0f else 1f)
+                            ) {
+                                WallpaperLayer(opacityPercent = state.settings.wallpaperOpacity)
+                                MindfulWorkNav(activity = this@MainActivity, viewModel = viewModel, state = state)
+                                state.breathing?.let { prompt ->
+                                    BreathingPauseScreen(
+                                        appLabel = prompt.label,
+                                        usedMinutes = prompt.usedMinutes,
+                                        limitMinutes = prompt.limitMinutes,
+                                        onOpenAnyway = viewModel::openAnyway,
+                                        onClose = viewModel::closeBreathing
+                                    )
+                                }
+                                if (state.onboarding == OnboardingPresentation.Full) {
+                                    OnboardingScreen(
+                                        apps = state.apps,
+                                        selectedHomeIds = state.settings.homePackages,
+                                        themeMode = state.settings.themeMode,
+                                        monochrome = state.settings.monochrome,
+                                        onHomeSelection = viewModel::applyOnboardingHome,
+                                        onSetLimit = { pkg, minutes -> viewModel.setAppLimit(pkg, minutes) },
+                                        onThemeMode = viewModel::setThemeMode,
+                                        onMonochrome = viewModel::setMonochrome,
+                                        onFinished = viewModel::finishOnboarding
+                                    )
+                                }
                             }
-                            if (state.onboarding == OnboardingPresentation.Full) {
-                                OnboardingScreen(
-                                    apps = state.apps,
-                                    selectedHomeIds = state.settings.homePackages,
-                                    themeMode = state.settings.themeMode,
-                                    monochrome = state.settings.monochrome,
-                                    onHomeSelection = viewModel::applyOnboardingHome,
-                                    onSetLimit = { pkg, minutes -> viewModel.setAppLimit(pkg, minutes) },
-                                    onThemeMode = viewModel::setThemeMode,
-                                    onMonochrome = viewModel::setMonochrome,
-                                    onFinished = viewModel::finishOnboarding
-                                )
-                            }
-                        }
                         }
                     }
                 }
