@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.app.mindfulwork.logic.decodeCalmDays
+import com.app.mindfulwork.logic.encodeCalmDays
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -27,6 +29,10 @@ class SettingsRepository(private val context: Context) {
     private val nextLauncherPromptKey = longPreferencesKey("next_launcher_prompt_at")
     private val wasDefaultHomeKey = booleanPreferencesKey("was_default_home")
     private val quickAppsKey = stringPreferencesKey("quick_apps")
+    private val calmDaysKey = stringPreferencesKey("calm_days")
+    private val onboardingDoneKey = booleanPreferencesKey("onboarding_done")
+    private val onboardingOfferedKey = booleanPreferencesKey("onboarding_offered")
+    private val onboardingFreshKey = booleanPreferencesKey("onboarding_fresh")
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         AppSettings(
@@ -44,7 +50,11 @@ class SettingsRepository(private val context: Context) {
             seeded = prefs[seededKey] ?: false,
             nextLauncherPromptAt = prefs[nextLauncherPromptKey] ?: 0L,
             wasDefaultHome = prefs[wasDefaultHomeKey] ?: false,
-            quickAppTokens = QuickApps.parseStored(prefs[quickAppsKey])
+            quickAppTokens = QuickApps.parseStored(prefs[quickAppsKey]),
+            calmDays = decodeCalmDays(prefs[calmDaysKey]),
+            onboardingDone = prefs[onboardingDoneKey] ?: false,
+            onboardingOffered = prefs[onboardingOfferedKey] ?: false,
+            onboardingFresh = prefs[onboardingFreshKey] ?: false
         )
     }
 
@@ -122,6 +132,25 @@ class SettingsRepository(private val context: Context) {
             val encoded = QuickApps.encode(next)
             if (encoded == null) prefs.remove(quickAppsKey) else prefs[quickAppsKey] = encoded
         }
+    }
+
+    suspend fun setCalmDays(days: Map<Long, Boolean>) {
+        context.dataStore.edit { prefs ->
+            val encoded = encodeCalmDays(days)
+            if (encoded.isEmpty()) prefs.remove(calmDaysKey) else prefs[calmDaysKey] = encoded
+        }
+    }
+
+    suspend fun setOnboardingDone(value: Boolean) {
+        context.dataStore.edit { it[onboardingDoneKey] = value }
+    }
+
+    suspend fun setOnboardingOffered(value: Boolean) {
+        context.dataStore.edit { it[onboardingOfferedKey] = value }
+    }
+
+    suspend fun setOnboardingFresh(value: Boolean) {
+        context.dataStore.edit { it[onboardingFreshKey] = value }
     }
 
     suspend fun resetAll() {

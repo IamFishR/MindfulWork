@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -68,6 +69,9 @@ class UsageRepository(private val context: Context) {
 
         val hourly = hourlyUsage(todayStart, nowMillis)
         val score = focusScore(todayMinutes, settings, top)
+        val minutesByPackage = todayByApp
+            .filterKeys { it != context.packageName }
+            .mapValues { (_, ms) -> (ms / 60_000L).toInt() }
 
         return UsageSnapshot(
             todayMinutes = todayMinutes,
@@ -75,8 +79,39 @@ class UsageRepository(private val context: Context) {
             hourly = hourly,
             topApps = top.take(3),
             focusScore = score,
-            hasPermission = true
+            hasPermission = true,
+            minutesByPackage = minutesByPackage
         )
+    }
+
+    fun recentDailyUsage(dayCount: Int = 30, nowMillis: Long = System.currentTimeMillis()): List<DayUsageRecord> {
+        if (dayCount <= 0) return emptyList()
+        if (!hasPermission()) return emptyList()
+        return try {
+            val zone = ZoneId.systemDefault()
+            val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+            val start = today.minusDays((dayCount - 1).toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+            val stats = manager().queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, nowMillis).orEmpty()
+            val grouped = LinkedHashMap<Long, MutableMap<String, Long>>()
+            stats.forEach { stat ->
+                if (stat.totalTimeInForeground <= 0L) return@forEach
+                val pkg = stat.packageName ?: return@forEach
+                val day = Instant.ofEpochMilli(stat.firstTimeStamp).atZone(zone).toLocalDate().toEpochDay()
+                val pkgs = grouped.getOrPut(day) { LinkedHashMap() }
+                pkgs[pkg] = (pkgs[pkg] ?: 0L) + stat.totalTimeInForeground
+            }
+            grouped.map { (day, pkgs) ->
+                DayUsageRecord(
+                    epochDay = day,
+                    totalMinutes = (pkgs.values.sum() / 60_000L).toInt(),
+                    minutesByPackage = pkgs.mapValues { (_, ms) -> (ms / 60_000L).toInt() }
+                )
+            }
+        } catch (_: SecurityException) {
+            emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     fun openUsageAccessSettings() {

@@ -13,6 +13,15 @@ import com.app.mindfulwork.data.ThemeMode
 import com.app.mindfulwork.data.UsageSnapshot
 import com.app.mindfulwork.launcher.HomeRole
 import com.app.mindfulwork.launcher.NotificationShade
+import com.app.mindfulwork.logic.OnboardingPresentation
+import com.app.mindfulwork.logic.OnboardingSignals
+import com.app.mindfulwork.logic.dailyNudgeText
+import com.app.mindfulwork.logic.isGenuinelyFresh
+import com.app.mindfulwork.logic.isOverAppLimit
+import com.app.mindfulwork.logic.mergeCalmDays
+import com.app.mindfulwork.logic.onboardingPresentation
+import com.app.mindfulwork.logic.stayedUnderAllLimits
+import com.app.mindfulwork.logic.visibleStreakCaption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,8 +29,40 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+
+enum class LaunchKind { App, Dialer, Camera, SystemSettings }
+
+data class BreathingPrompt(
+    val label: String,
+    val packageName: String,
+    val usedMinutes: Int,
+    val limitMinutes: Int,
+    val kind: LaunchKind,
+    val appId: String? = null
+)
+
+data class UndoHide(
+    val storedId: String,
+    val index: Int,
+    val label: String,
+    val wasPinned: Boolean
+)
+
+private data class Session(
+    val isDefaultHome: Boolean = false,
+    val showSetHomePrompt: Boolean = false,
+    val recent: RecentAppsState = RecentAppsState(),
+    val breathing: BreathingPrompt? = null,
+    val undoHide: UndoHide? = null,
+    val usageHighlightPackage: String? = null,
+    val quickSetupOpen: Boolean = false,
+    val settingsLoaded: Boolean = false
+)
 
 data class UiState(
     val settings: AppSettings = AppSettings(),
@@ -30,7 +71,14 @@ data class UiState(
     val quote: com.app.mindfulwork.data.Quote = Quotes.forToday(),
     val isDefaultHome: Boolean = false,
     val showSetHomePrompt: Boolean = false,
-    val recent: RecentAppsState = RecentAppsState()
+    val recent: RecentAppsState = RecentAppsState(),
+    val nudgeText: String? = null,
+    val streakText: String? = null,
+    val breathing: BreathingPrompt? = null,
+    val undoHide: UndoHide? = null,
+    val usageHighlightPackage: String? = null,
+    val onboarding: OnboardingPresentation = OnboardingPresentation.Hidden,
+    val settingsLoaded: Boolean = false
 ) {
     val homeApps: List<InstalledApp>
         get() {
@@ -53,45 +101,67 @@ data class UiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MindfulWorkApplication
     private val usage = MutableStateFlow(UsageSnapshot())
-    private val recent = MutableStateFlow(RecentAppsState())
-    private val isDefaultHome = MutableStateFlow(false)
-    private val showSetHomePrompt = MutableStateFlow(false)
+    private val session = MutableStateFlow(Session())
     private var dismissedPromptThisSession = false
 
     val uiState: StateFlow<UiState> = combine(
-        combine(
-            app.settingsRepository.settings,
-            app.appRepository.apps,
-            usage
-        ) { settings, appList, usageSnap ->
-            Triple(settings, appList, usageSnap)
-        },
-        combine(isDefaultHome, showSetHomePrompt, recent) { defaultHome, prompt, recentApps ->
-            Triple(defaultHome, prompt, recentApps)
+        app.settingsRepository.settings,
+        app.appRepository.apps,
+        usage,
+        session
+    ) { settings, appList, usageSnap, sess ->
+        val signals = signalsOf(settings)
+        val onboarding = when {
+            !sess.settingsLoaded -> OnboardingPresentation.Hidden
+            sess.quickSetupOpen -> OnboardingPresentation.Full
+            else -> onboardingPresentation(signals)
         }
-    ) { core, flags ->
-        val (settings, appList, usageSnap) = core
-        val (defaultHome, prompt, recentApps) = flags
+        val labels = appList.associate { it.packageName to it.label }
         UiState(
             settings = settings,
             apps = appList,
             usage = usageSnap,
-            isDefaultHome = defaultHome,
-            showSetHomePrompt = prompt,
-            recent = recentApps
+            isDefaultHome = sess.isDefaultHome,
+            showSetHomePrompt = sess.showSetHomePrompt,
+            recent = sess.recent,
+            nudgeText = dailyNudgeText(
+                hasPermission = usageSnap.hasPermission,
+                minutesByPackage = usageSnap.minutesByPackage,
+                labels = labels,
+                selfPackage = app.packageName
+            ),
+            streakText = visibleStreakCaption(
+                hasPermission = usageSnap.hasPermission,
+                dailyLimitMinutes = settings.dailyLimitMinutes,
+                appLimitsMinutes = settings.appLimitsMinutes,
+                calmDays = settings.calmDays,
+                todayEpochDay = LocalDate.now(ZoneId.systemDefault()).toEpochDay()
+            ),
+            breathing = sess.breathing,
+            undoHide = sess.undoHide,
+            usageHighlightPackage = sess.usageHighlightPackage,
+            onboarding = onboarding,
+            settingsLoaded = sess.settingsLoaded
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     init {
         viewModelScope.launch {
+            val initial = app.settingsRepository.settings.first()
+            if (isGenuinelyFresh(signalsOf(initial))) {
+                app.settingsRepository.setOnboardingFresh(true)
+            }
+            session.update { it.copy(settingsLoaded = true) }
             app.appRepository.apps.collect { list ->
                 seedAndPrune(list)
                 val afterPrune = app.settingsRepository.settings.first()
-                usage.value = withContext(Dispatchers.IO) {
+                val snap = withContext(Dispatchers.IO) {
                     app.usageRepository.snapshot(list, afterPrune)
                 }
+                usage.value = snap
                 publishRecent(list)
                 refreshHomeRole(afterPrune)
+                refreshCalmDays(snap, afterPrune)
             }
         }
         refresh()
@@ -112,7 +182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val value = withContext(Dispatchers.IO) {
             app.usageRepository.recentApps(list)
         }
-        if (gen == recentGen) recent.value = value
+        if (gen == recentGen) session.update { it.copy(recent = value) }
     }
 
     private suspend fun seedAndPrune(list: List<InstalledApp>) {
@@ -147,9 +217,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private suspend fun refreshCalmDays(snap: UsageSnapshot, settings: AppSettings) {
+        if (!snap.hasPermission) return
+        val history = withContext(Dispatchers.IO) { app.usageRepository.recentDailyUsage() }
+        val today = LocalDate.now(ZoneId.systemDefault()).toEpochDay()
+        val computed = history.associate { day ->
+            day.epochDay to stayedUnderAllLimits(
+                totalMinutes = day.totalMinutes,
+                minutesByPackage = day.minutesByPackage,
+                dailyLimitMinutes = settings.dailyLimitMinutes,
+                appLimitsMinutes = settings.appLimitsMinutes
+            )
+        }
+        val todayResult = stayedUnderAllLimits(
+            totalMinutes = snap.todayMinutes,
+            minutesByPackage = snap.minutesByPackage,
+            dailyLimitMinutes = settings.dailyLimitMinutes,
+            appLimitsMinutes = settings.appLimitsMinutes
+        )
+        val merged = mergeCalmDays(settings.calmDays, computed + (today to todayResult), today)
+        if (merged != settings.calmDays) {
+            app.settingsRepository.setCalmDays(merged)
+        }
+    }
+
     fun snoozeHomePrompt() {
         dismissedPromptThisSession = true
-        showSetHomePrompt.value = false
+        session.update { it.copy(showSetHomePrompt = false) }
         viewModelScope.launch {
             app.settingsRepository.snoozeLauncherPrompt(HomeRole.randomSnoozeDays())
         }
@@ -158,9 +252,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onHomeRoleResult() {
         viewModelScope.launch {
             val default = HomeRole.isDefaultHome(app)
-            isDefaultHome.value = default
+            session.update { it.copy(isDefaultHome = default) }
             if (default) {
-                showSetHomePrompt.value = false
+                session.update { it.copy(showSetHomePrompt = false) }
                 app.settingsRepository.setWasDefaultHome(true)
             } else {
                 snoozeHomePrompt()
@@ -170,10 +264,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun refreshHomeRole(settings: AppSettings) {
         val default = HomeRole.isDefaultHome(app)
-        isDefaultHome.value = default
         when {
             default -> {
-                showSetHomePrompt.value = false
+                session.update { it.copy(isDefaultHome = true, showSetHomePrompt = false) }
                 if (!settings.wasDefaultHome) {
                     app.settingsRepository.setWasDefaultHome(true)
                 }
@@ -181,30 +274,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             settings.wasDefaultHome -> {
                 app.settingsRepository.setWasDefaultHome(false)
                 app.settingsRepository.snoozeLauncherPrompt(HomeRole.randomSnoozeDays())
-                showSetHomePrompt.value = false
+                session.update { it.copy(isDefaultHome = false, showSetHomePrompt = false) }
             }
-            dismissedPromptThisSession -> showSetHomePrompt.value = false
+            dismissedPromptThisSession -> {
+                session.update { it.copy(isDefaultHome = false, showSetHomePrompt = false) }
+            }
             else -> {
                 val due = settings.nextLauncherPromptAt == 0L ||
                     System.currentTimeMillis() >= settings.nextLauncherPromptAt
-                showSetHomePrompt.value = due
+                session.update { it.copy(isDefaultHome = false, showSetHomePrompt = due) }
             }
         }
     }
 
-    fun launch(app: InstalledApp) {
-        this.app.appRepository.launch(app)
+    fun launch(target: InstalledApp) {
+        if (blockForLimit(target.packageName, target.label, LaunchKind.App, target.id)) return
+        app.appRepository.launch(target)
     }
 
-    fun openAppInfo(app: InstalledApp) {
-        this.app.appRepository.openAppInfo(app)
+    fun openAnyway() {
+        val prompt = session.value.breathing ?: return
+        session.update { it.copy(breathing = null) }
+        when (prompt.kind) {
+            LaunchKind.App -> {
+                val installed = uiState.value.apps.firstOrNull { it.id == prompt.appId }
+                    ?: uiState.value.apps.firstOrNull { it.packageName == prompt.packageName && !it.isWorkProfile }
+                    ?: uiState.value.apps.firstOrNull { it.packageName == prompt.packageName }
+                if (installed != null) {
+                    app.appRepository.launch(installed)
+                } else {
+                    app.appRepository.launchByPackage(prompt.packageName)
+                }
+            }
+            LaunchKind.Dialer -> app.appRepository.launchDialer()
+            LaunchKind.Camera -> app.appRepository.launchCamera()
+            LaunchKind.SystemSettings -> app.appRepository.launchSystemSettings()
+        }
     }
 
-    fun uninstall(app: InstalledApp) {
-        this.app.appRepository.uninstall(app)
+    fun closeBreathing() {
+        session.update { it.copy(breathing = null) }
     }
 
-    fun canUninstall(app: InstalledApp): Boolean = this.app.appRepository.canUninstall(app)
+    fun openAppInfo(target: InstalledApp) {
+        app.appRepository.openAppInfo(target)
+    }
+
+    fun uninstall(target: InstalledApp) {
+        app.appRepository.uninstall(target)
+    }
+
+    fun canUninstall(target: InstalledApp): Boolean = app.appRepository.canUninstall(target)
 
     fun expandNotifications() {
         NotificationShade.expand(app)
@@ -224,6 +344,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDailyLimit(minutes: Int) = viewModelScope.launch {
         app.settingsRepository.setDailyLimitMinutes(minutes)
+        refreshCalmDays(usage.value, app.settingsRepository.settings.first())
     }
 
     fun setBatchNotifications(value: Boolean) = viewModelScope.launch {
@@ -238,50 +359,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.settingsRepository.setHomePackages(packages)
     }
 
-    fun toggleHomeApp(app: InstalledApp) = viewModelScope.launch {
+    fun toggleHomeApp(target: InstalledApp) = viewModelScope.launch {
         val current = uiState.value.settings.homePackages.toMutableList()
-        val onHome = current.any { app.matchesStored(it) }
+        val onHome = current.any { target.matchesStored(it) }
         if (onHome) {
-            current.removeAll { app.matchesStored(it) }
-            val pinned = uiState.value.settings.pinnedPackages.filterNot { app.matchesStored(it) }
-            this@MainViewModel.app.settingsRepository.setPinnedPackages(pinned)
+            current.removeAll { target.matchesStored(it) }
+            val pinned = uiState.value.settings.pinnedPackages.filterNot { target.matchesStored(it) }
+            app.settingsRepository.setPinnedPackages(pinned)
         } else {
-            current.add(app.id)
+            current.add(target.id)
         }
-        this@MainViewModel.app.settingsRepository.setHomePackages(current)
+        app.settingsRepository.setHomePackages(current)
     }
 
-    fun togglePinnedApp(app: InstalledApp) = viewModelScope.launch {
-        val settings = uiState.value.settings
-        val pinned = settings.pinnedPackages.toMutableList()
-        val isPinned = pinned.any { app.matchesStored(it) }
-        if (isPinned) {
-            pinned.removeAll { app.matchesStored(it) }
-        } else {
-            pinned.removeAll { app.matchesStored(it) }
-            pinned.add(0, app.id)
-            val home = settings.homePackages.toMutableList()
-            if (home.none { app.matchesStored(it) }) {
-                home.add(0, app.id)
-                this@MainViewModel.app.settingsRepository.setHomePackages(home)
+    fun hideHomeApp(target: InstalledApp) = viewModelScope.launch {
+        val settings = app.settingsRepository.settings.first()
+        val current = settings.homePackages.toMutableList()
+        val index = current.indexOfFirst { target.matchesStored(it) }
+        if (index < 0) return@launch
+        val stored = current.removeAt(index)
+        val wasPinned = settings.pinnedPackages.any { target.matchesStored(it) }
+        app.settingsRepository.setHomePackages(current)
+        if (wasPinned) {
+            app.settingsRepository.setPinnedPackages(
+                settings.pinnedPackages.filterNot { target.matchesStored(it) }
+            )
+        }
+        session.update {
+            it.copy(undoHide = UndoHide(stored, index, target.label, wasPinned))
+        }
+    }
+
+    fun undoHideHome() {
+        val undo = session.value.undoHide ?: return
+        session.update { it.copy(undoHide = null) }
+        viewModelScope.launch {
+            val settings = app.settingsRepository.settings.first()
+            val current = settings.homePackages.toMutableList()
+            if (current.none { it == undo.storedId }) {
+                current.add(undo.index.coerceIn(0, current.size), undo.storedId)
+                app.settingsRepository.setHomePackages(current)
+            }
+            if (undo.wasPinned && settings.pinnedPackages.none { it == undo.storedId }) {
+                app.settingsRepository.setPinnedPackages(listOf(undo.storedId) + settings.pinnedPackages)
             }
         }
-        this@MainViewModel.app.settingsRepository.setPinnedPackages(pinned)
     }
 
-    fun moveHomeApp(app: InstalledApp, up: Boolean) = viewModelScope.launch {
+    fun expireUndoHide() {
+        session.update { it.copy(undoHide = null) }
+    }
+
+    fun showUsage(target: InstalledApp) {
+        session.update { it.copy(usageHighlightPackage = target.packageName) }
+    }
+
+    fun clearUsageHighlight() {
+        session.update { it.copy(usageHighlightPackage = null) }
+    }
+
+    fun togglePinnedApp(target: InstalledApp) = viewModelScope.launch {
+        val settings = uiState.value.settings
+        val pinned = settings.pinnedPackages.toMutableList()
+        val isPinned = pinned.any { target.matchesStored(it) }
+        if (isPinned) {
+            pinned.removeAll { target.matchesStored(it) }
+        } else {
+            pinned.removeAll { target.matchesStored(it) }
+            pinned.add(0, target.id)
+            val home = settings.homePackages.toMutableList()
+            if (home.none { target.matchesStored(it) }) {
+                home.add(0, target.id)
+                app.settingsRepository.setHomePackages(home)
+            }
+        }
+        app.settingsRepository.setPinnedPackages(pinned)
+    }
+
+    fun moveHomeApp(target: InstalledApp, up: Boolean) = viewModelScope.launch {
         val current = uiState.value.settings.homePackages.toMutableList()
-        val index = current.indexOfFirst { app.matchesStored(it) }
+        val index = current.indexOfFirst { target.matchesStored(it) }
         if (index < 0) return@launch
-        val target = if (up) index - 1 else index + 1
-        if (target !in current.indices) return@launch
+        val targetIndex = if (up) index - 1 else index + 1
+        if (targetIndex !in current.indices) return@launch
         val item = current.removeAt(index)
-        current.add(target, item)
-        this@MainViewModel.app.settingsRepository.setHomePackages(current)
+        current.add(targetIndex, item)
+        app.settingsRepository.setHomePackages(current)
     }
 
     fun setAppLimit(packageName: String, minutes: Int?) = viewModelScope.launch {
         app.settingsRepository.setAppLimit(packageName, minutes)
+        refreshCalmDays(usage.value, app.settingsRepository.settings.first())
     }
 
     fun resetAll() = viewModelScope.launch {
@@ -302,20 +470,108 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun launchDialer() {
-        app.appRepository.launchDialer()
+        launchExternal(
+            packageName = app.appRepository.resolveDialerPackage(),
+            fallbackLabel = "Phone",
+            kind = LaunchKind.Dialer
+        ) { app.appRepository.launchDialer() }
     }
 
     fun launchCamera() {
-        app.appRepository.launchCamera()
+        launchExternal(
+            packageName = app.appRepository.resolveCameraPackage(),
+            fallbackLabel = "Camera",
+            kind = LaunchKind.Camera
+        ) { app.appRepository.launchCamera() }
     }
 
     fun launchSystemSettings() {
-        app.appRepository.launchSystemSettings()
+        launchExternal(
+            packageName = app.appRepository.resolveSystemSettingsPackage(),
+            fallbackLabel = "Settings",
+            kind = LaunchKind.SystemSettings
+        ) { app.appRepository.launchSystemSettings() }
+    }
+
+    fun startQuickSetup() {
+        session.update { it.copy(quickSetupOpen = true) }
+        viewModelScope.launch { app.settingsRepository.setOnboardingOffered(true) }
+    }
+
+    fun dismissQuickSetupHint() {
+        viewModelScope.launch { app.settingsRepository.setOnboardingOffered(true) }
+    }
+
+    fun finishOnboarding() {
+        session.update { it.copy(quickSetupOpen = false) }
+        viewModelScope.launch { app.settingsRepository.setOnboardingDone(true) }
+    }
+
+    fun applyOnboardingHome(ids: List<String>) = viewModelScope.launch {
+        val capped = ids.distinct().take(ONBOARDING_HOME_CAP)
+        app.settingsRepository.setHomePackages(capped)
+        val pinned = app.settingsRepository.settings.first().pinnedPackages
+        val kept = pinned.filter { stored -> capped.any { it == stored } }
+        if (kept != pinned) app.settingsRepository.setPinnedPackages(kept)
     }
 
     fun openNotificationAccess() {
         val intent = android.content.Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(intent)
+    }
+
+    private fun launchExternal(
+        packageName: String?,
+        fallbackLabel: String,
+        kind: LaunchKind,
+        opener: () -> Unit
+    ) {
+        if (packageName.isNullOrBlank()) {
+            opener()
+            return
+        }
+        val label = uiState.value.apps.firstOrNull { it.packageName == packageName }?.label ?: fallbackLabel
+        if (blockForLimit(packageName, label, kind, null)) return
+        opener()
+    }
+
+    private fun blockForLimit(
+        packageName: String,
+        label: String,
+        kind: LaunchKind,
+        appId: String?
+    ): Boolean {
+        val settings = uiState.value.settings
+        val snap = uiState.value.usage
+        val limit = settings.appLimitsMinutes[packageName] ?: return false
+        val used = snap.minutesByPackage[packageName] ?: 0
+        if (!isOverAppLimit(snap.hasPermission, limit, used)) return false
+        session.update {
+            it.copy(
+                breathing = BreathingPrompt(
+                    label = label,
+                    packageName = packageName,
+                    usedMinutes = used,
+                    limitMinutes = limit,
+                    kind = kind,
+                    appId = appId
+                )
+            )
+        }
+        return true
+    }
+
+    private fun signalsOf(settings: AppSettings) = OnboardingSignals(
+        onboardingDone = settings.onboardingDone,
+        onboardingOffered = settings.onboardingOffered,
+        onboardingFresh = settings.onboardingFresh,
+        seeded = settings.seeded,
+        hasHomePackages = settings.homePackages.isNotEmpty(),
+        hasAppLimit = settings.appLimitsMinutes.any { it.value > 0 }
+    )
+
+    private companion object {
+        const val ONBOARDING_HOME_CAP = 5
     }
 }

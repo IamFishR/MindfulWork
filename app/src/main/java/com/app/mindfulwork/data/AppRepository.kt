@@ -191,6 +191,13 @@ class AppRepository(private val context: Context) {
     fun launchCamera(): Boolean =
         launchIntent(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
 
+    fun resolveDialerPackage(): String? = resolvePackage(Intent(Intent.ACTION_DIAL))
+
+    fun resolveCameraPackage(): String? =
+        resolvePackage(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+
+    fun resolveSystemSettingsPackage(): String? = resolvePackage(Intent(Settings.ACTION_SETTINGS))
+
     private fun launchIntent(intent: Intent): Boolean {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (!canResolve(intent)) return false
@@ -200,7 +207,9 @@ class AppRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    private fun canResolve(intent: Intent): Boolean {
+    private fun canResolve(intent: Intent): Boolean = resolvePackage(intent) != null
+
+    private fun resolvePackage(intent: Intent): String? {
         val info = runCatching {
             if (Build.VERSION.SDK_INT >= 33) {
                 packageManager.resolveActivity(
@@ -212,7 +221,7 @@ class AppRepository(private val context: Context) {
                 packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
             }
         }.getOrNull()
-        return info != null
+        return info?.activityInfo?.packageName
     }
 
     fun openAppInfo(app: InstalledApp) {

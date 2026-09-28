@@ -31,7 +31,11 @@ data class AppSettings(
     val seeded: Boolean = false,
     val nextLauncherPromptAt: Long = 0L,
     val wasDefaultHome: Boolean = false,
-    val quickAppTokens: List<String?>? = null
+    val quickAppTokens: List<String?>? = null,
+    val calmDays: Map<Long, Boolean> = emptyMap(),
+    val onboardingDone: Boolean = false,
+    val onboardingOffered: Boolean = false,
+    val onboardingFresh: Boolean = false
 )
 
 data class Quote(
@@ -57,7 +61,14 @@ data class UsageSnapshot(
     val hourly: List<HourlyUsage> = emptyList(),
     val topApps: List<AppUsage> = emptyList(),
     val focusScore: Int = 0,
-    val hasPermission: Boolean = false
+    val hasPermission: Boolean = false,
+    val minutesByPackage: Map<String, Int> = emptyMap()
+)
+
+data class DayUsageRecord(
+    val epochDay: Long,
+    val totalMinutes: Int,
+    val minutesByPackage: Map<String, Int>
 )
 
 data class RecentAppsState(
