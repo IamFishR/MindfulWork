@@ -76,7 +76,10 @@ fun MindfulWorkTheme(
         )
     }
 
-    CompositionLocalProvider(LocalGeistColors provides colors) {
+    CompositionLocalProvider(
+        LocalGeistColors provides colors,
+        LocalMonochrome provides monochrome
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

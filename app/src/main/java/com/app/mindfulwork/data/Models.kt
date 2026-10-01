@@ -23,7 +23,7 @@ data class AppSettings(
     val pinnedPackages: List<String> = emptyList(),
     val hideIcons: Boolean = true,
     val monochrome: Boolean = false,
-    val wallpaperOpacity: Int = 0,
+    val wallpaperOpacity: Int = 100,
     val dailyLimitMinutes: Int = 180,
     val batchNotifications: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.System,

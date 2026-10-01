@@ -1,6 +1,7 @@
 package com.app.mindfulwork.ui.apps
 
 import android.graphics.drawable.Drawable
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -45,25 +46,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import com.app.mindfulwork.data.InstalledApp
 import com.app.mindfulwork.logic.listEntranceProgress
+import com.app.mindfulwork.ui.LocalHazeState
+import com.app.mindfulwork.ui.components.FrostedLayer
 import com.app.mindfulwork.ui.components.ScreenHeader
+import com.app.mindfulwork.ui.components.captureLauncherFrost
 import com.app.mindfulwork.ui.components.SearchField
 import com.app.mindfulwork.ui.components.SectionLabel
 import com.app.mindfulwork.ui.components.swipeHorizontally
 import com.app.mindfulwork.ui.motion.LocalReducedMotion
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
+import com.app.mindfulwork.util.AppIcons
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -92,14 +100,36 @@ fun AllAppsScreen(
     onAppInfo: (InstalledApp) -> Unit,
     onUninstall: (InstalledApp) -> Unit,
     onRequestUsageAccess: () -> Unit,
+    onSetLimit: (String, Int?) -> Unit = { _, _ -> },
+    onViewUsage: (InstalledApp) -> Unit = {},
+    appLimits: Map<String, Int> = emptyMap(),
     entranceProgress: Float? = null,
     scrubLetter: Char? = null
 ) {
     val colors = LocalGeistColors.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val hazeState = LocalHazeState.current ?: rememberHazeState()
+    val view = LocalView.current
     var query by remember { mutableStateOf("") }
     var actionsFor by remember { mutableStateOf<InstalledApp?>(null) }
+    var limitFor by remember { mutableStateOf<InstalledApp?>(null) }
+    var showIndex by remember { mutableStateOf(false) }
+    var indexMounted by remember { mutableStateOf(false) }
+    var frostSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    fun openFrost(then: () -> Unit) {
+        frostSnapshot = captureLauncherFrost(view)
+        then()
+    }
+    fun openIndex() {
+        openFrost {
+            indexMounted = true
+            showIndex = true
+        }
+    }
+    fun closeIndex() {
+        showIndex = false
+    }
     val filtered = remember(apps, query) {
         val q = query.trim().lowercase(Locale.getDefault())
         if (q.isEmpty()) apps
@@ -128,7 +158,6 @@ fun AllAppsScreen(
         map
     }
     val presentLetters = remember(grouped) { grouped.keys }
-    val dimAlpha = wallpaperOpacity.coerceIn(0, 100) / 100f
     val reducedMotion = LocalReducedMotion.current
     val entrance = remember {
         Animatable(entranceProgress ?: if (reducedMotion) 1f else 0f)
@@ -160,14 +189,27 @@ fun AllAppsScreen(
     }
     fun riseFor(key: String): Float = listEntranceProgress(motionIndex[key] ?: 8, timeline)
 
+    fun jumpTo(letter: Char) {
+        val target = letterIndex[letter] ?: return
+        scope.launch {
+            listState.scrollToItem(index = target, scrollOffset = 0)
+        }
+    }
+
+    BackHandler(enabled = indexMounted) { closeIndex() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .swipeHorizontally(enabled = actionsFor == null, onSwipeRight = onBack)
+            .swipeHorizontally(
+                enabled = actionsFor == null && limitFor == null && !indexMounted,
+                onSwipeRight = onBack
+            )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .hazeSource(state = hazeState, zIndex = 1f)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
@@ -178,7 +220,7 @@ fun AllAppsScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(end = 32.dp, bottom = 16.dp)
+                        contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
                         if (showRecent) {
                             item(key = "recent-header") {
@@ -207,60 +249,41 @@ fun AllAppsScreen(
                                     AppLine(
                                         label = app.label,
                                         icon = app.icon,
+                                        iconId = app.id,
                                         hideIcons = hideIcons,
                                         rise = riseFor("recent-${app.id}"),
                                         onClick = { onLaunch(app) },
-                                        onLongClick = { actionsFor = app }
+                                        onLongClick = { openFrost { actionsFor = app } }
                                     )
                                 }
                             }
                         }
                         grouped.forEach { (letter, sectionApps) ->
                             stickyHeader(key = "header-$letter") {
-                                Text(
-                                    text = letter.toString(),
-                                    color = colors.textPrimary,
-                                    fontFamily = GeistSans,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 18.sp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .rise(riseFor("header-$letter"))
-                                        .then(
-                                            if (dimAlpha > 0f) {
-                                                Modifier.background(colors.background.copy(alpha = dimAlpha))
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                                LetterStrip(
+                                    letter = letter,
+                                    rise = riseFor("header-$letter"),
+                                    onClick = { openIndex() }
                                 )
                             }
                             items(sectionApps, key = { it.id }) { app ->
                                 AppLine(
                                     label = app.label,
                                     icon = app.icon,
+                                    iconId = app.id,
                                     hideIcons = hideIcons,
                                     rise = riseFor(app.id),
                                     onClick = { onLaunch(app) },
-                                    onLongClick = { actionsFor = app }
+                                    onLongClick = { openFrost { actionsFor = app } }
                                 )
                             }
                         }
                     }
-                    if (query.isBlank()) {
+                    if (query.isBlank() && !indexMounted) {
                         AlphabetRail(
                             present = presentLetters,
                             scrubLetter = scrubLetter,
-                            onLetter = { letter ->
-                                val target = letterIndex[letter] ?: return@AlphabetRail
-                                scope.launch {
-                                    listState.scrollToItem(
-                                        index = target,
-                                        scrollOffset = 0
-                                    )
-                                }
-                            },
+                            onLetter = { jumpTo(it) },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxHeight()
@@ -269,9 +292,26 @@ fun AllAppsScreen(
                     }
                 }
             }
+        if (indexMounted && query.isBlank()) {
+            LetterIndexOverlay(
+                snapshot = frostSnapshot,
+                present = presentLetters,
+                visible = showIndex,
+                onLetter = { letter ->
+                    closeIndex()
+                    jumpTo(letter)
+                },
+                onDismiss = { closeIndex() },
+                onHidden = {
+                    indexMounted = false
+                    frostSnapshot = null
+                }
+            )
+        }
             actionsFor?.let { app ->
                 AppActionSheet(
                     app = app,
+                    frost = frostSnapshot,
                     onHome = isOnHome(app),
                     pinned = isPinned(app),
                     canUninstall = canUninstall(app),
@@ -295,9 +335,171 @@ fun AllAppsScreen(
                         onUninstall(app)
                         actionsFor = null
                     },
-                    onDismiss = { actionsFor = null }
+                    onDismiss = {
+                        actionsFor = null
+                        frostSnapshot = null
+                    },
+                    onSetLimit = {
+                        limitFor = app
+                        actionsFor = null
+                    },
+                    onViewUsage = {
+                        onViewUsage(app)
+                        actionsFor = null
+                    }
                 )
             }
+            limitFor?.let { app ->
+                AppLimitDialog(
+                    label = app.label,
+                    initial = appLimits[app.packageName],
+                    onDismiss = { limitFor = null },
+                    onSave = { minutes ->
+                        onSetLimit(app.packageName, minutes)
+                        limitFor = null
+                    }
+                )
+            }
+    }
+}
+
+@Composable
+private fun LetterStrip(
+    letter: Char,
+    rise: Float,
+    onClick: () -> Unit
+) {
+    val colors = LocalGeistColors.current
+    Text(
+        text = letter.toString(),
+        color = colors.textPrimary,
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 18.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .rise(rise)
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onClick
+            )
+            .padding(horizontal = 24.dp, vertical = 10.dp)
+    )
+}
+
+@Composable
+private fun LetterIndexOverlay(
+    snapshot: ImageBitmap?,
+    present: Set<Char>,
+    visible: Boolean,
+    onLetter: (Char) -> Unit,
+    onDismiss: () -> Unit,
+    onHidden: () -> Unit
+) {
+    val colors = LocalGeistColors.current
+    val reducedMotion = LocalReducedMotion.current
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(visible, reducedMotion) {
+        if (reducedMotion) {
+            progress.snapTo(if (visible) 1f else 0f)
+            if (!visible) onHidden()
+            return@LaunchedEffect
+        }
+        if (visible) {
+            progress.animateTo(1f, tween(durationMillis = 320, easing = FastOutSlowInEasing))
+        } else {
+            progress.animateTo(0f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
+            onHidden()
+        }
+    }
+    val p = progress.value
+    val gridAlpha = ((p - 0.08f) / 0.92f).coerceIn(0f, 1f)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = p }
+        ) {
+            if (snapshot != null) {
+                FrostedLayer(snapshot = snapshot, tintAlpha = 0.18f) {}
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(colors.background.copy(alpha = 0.92f))
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = gridAlpha
+                    translationY = (1f - p) * 18.dp.toPx()
+                    val scale = 0.96f + 0.04f * p
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {}
+                    )
+                    .padding(horizontal = 8.dp, vertical = 18.dp)
+            ) {
+                Text(
+                    text = "JUMP TO",
+                    color = colors.textMuted,
+                    fontFamily = GeistSans,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.4.sp,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                )
+                Alphabet.chunked(7).forEach { row ->
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { letter ->
+                            val enabled = present.contains(letter)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(
+                                        enabled = enabled,
+                                        indication = null,
+                                        interactionSource = remember(letter) { MutableInteractionSource() },
+                                        onClick = { onLetter(letter) }
+                                    )
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = letter.toString(),
+                                    color = if (enabled) colors.textPrimary else colors.textMuted,
+                                    fontFamily = GeistSans,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 16.sp
+                                )
+                            }
+                        }
+                        repeat(7 - row.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -450,7 +652,8 @@ fun AppLine(
     hideIcons: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
-    rise: Float = 1f
+    rise: Float = 1f,
+    iconId: String = label
 ) {
     val colors = LocalGeistColors.current
     Row(
@@ -463,13 +666,12 @@ fun AppLine(
                     onLongPress = { onLongClick?.invoke() }
                 )
             }
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(start = 24.dp, top = 10.dp, end = 56.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (!hideIcons && icon != null) {
-            val bmp = remember(icon) { icon.toBitmap() }
             Image(
-                bitmap = bmp.asImageBitmap(),
+                bitmap = remember(iconId, icon) { AppIcons.bitmap(iconId, icon) },
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier

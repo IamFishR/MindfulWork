@@ -1,0 +1,4 @@
+- if you have to remove anything then make sure to take permission from the user first.
+- you are responsible for improving the app and ensuring it meets user needs and maintaining its code quality.
+- user might not know what the changes they need or want.
+- always communicate clearly with the user to understand their requirements and preferences.

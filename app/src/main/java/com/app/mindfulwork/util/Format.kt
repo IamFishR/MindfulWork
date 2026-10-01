@@ -15,12 +15,21 @@ fun formatDuration(totalMinutes: Int): String {
     }
 }
 
+fun formatAppUsage(totalMinutes: Int): String =
+    if (totalMinutes <= 0) "<1m" else formatDuration(totalMinutes)
+
 fun formatLimit(minutes: Int?): String {
     return if (minutes == null || minutes < 0) "None" else formatDuration(minutes)
 }
 
 fun formatPercentDelta(today: Int, yesterday: Int): Pair<String, Boolean> {
-    if (yesterday <= 0) return if (today > 0) "+100% vs yesterday" to true else "0% vs yesterday" to false
+    if (yesterday < 15) {
+        return when {
+            today > yesterday -> "up vs yesterday" to true
+            today < yesterday -> "down vs yesterday" to false
+            else -> "vs yesterday" to false
+        }
+    }
     val delta = ((today - yesterday).toFloat() / yesterday.toFloat() * 100f).toInt()
     val sign = if (delta >= 0) "+" else ""
     return "${sign}${delta}% vs yesterday" to (delta >= 0)

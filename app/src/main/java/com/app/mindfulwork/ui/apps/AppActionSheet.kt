@@ -1,10 +1,10 @@
 package com.app.mindfulwork.ui.apps
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,11 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.mindfulwork.data.InstalledApp
+import com.app.mindfulwork.ui.components.FrostedLayer
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
 
@@ -55,13 +57,14 @@ fun AppActionSheet(
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
+    frost: ImageBitmap? = null,
     onSetLimit: (() -> Unit)? = null,
     onHide: (() -> Unit)? = null,
     onViewUsage: (() -> Unit)? = null
 ) {
     val colors = LocalGeistColors.current
-    BackHandler(onBack = onDismiss)
-    Box(modifier = Modifier.fillMaxSize()) {
+    val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val sheet: @Composable BoxScope.() -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -75,8 +78,13 @@ fun AppActionSheet(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(colors.background)
+                .clip(sheetShape)
+                .background(colors.background.copy(alpha = 0.18f))
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {}
+                )
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
         ) {
@@ -125,6 +133,15 @@ fun AppActionSheet(
                 SheetRow("Uninstall", Icons.Outlined.DeleteOutline, colors.error, onUninstall)
             }
         }
+    }
+    if (frost != null) {
+        FrostedLayer(snapshot = frost, tintAlpha = 0.12f, content = sheet)
+    } else {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.background.copy(alpha = 0.88f))
+        ) { sheet() }
     }
 }
 

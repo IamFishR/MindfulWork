@@ -1,164 +1,304 @@
 package com.app.mindfulwork.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.room.withTransaction
+import com.app.mindfulwork.db.AppLimitEntity
+import com.app.mindfulwork.db.HomeAppEntity
+import com.app.mindfulwork.db.MindfulWorkDatabase
+import com.app.mindfulwork.db.QuickSlotEntity
+import com.app.mindfulwork.db.SettingsEntity
 import com.app.mindfulwork.logic.decodeCalmDays
 import com.app.mindfulwork.logic.encodeCalmDays
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-private val Context.dataStore by preferencesDataStore("mindfulwork_settings")
+private val Context.legacyStore by preferencesDataStore("mindfulwork_settings")
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(
+    private val context: Context,
+    private val db: MindfulWorkDatabase
+) {
+    private val dao = db.dao()
+    private val migrateMutex = Mutex()
+    @Volatile private var migrated = false
 
-    private val homePackagesKey = stringPreferencesKey("home_packages")
-    private val pinnedPackagesKey = stringPreferencesKey("pinned_packages")
-    private val hideIconsKey = booleanPreferencesKey("hide_icons")
-    private val monochromeKey = booleanPreferencesKey("monochrome")
-    private val wallpaperOpacityKey = intPreferencesKey("wallpaper_opacity")
-    private val dailyLimitKey = intPreferencesKey("daily_limit_minutes")
-    private val batchKey = booleanPreferencesKey("batch_notifications")
-    private val themeKey = stringPreferencesKey("theme_mode")
-    private val limitsKey = stringPreferencesKey("app_limits")
-    private val seededKey = booleanPreferencesKey("seeded")
-    private val nextLauncherPromptKey = longPreferencesKey("next_launcher_prompt_at")
-    private val wasDefaultHomeKey = booleanPreferencesKey("was_default_home")
-    private val quickAppsKey = stringPreferencesKey("quick_apps")
-    private val calmDaysKey = stringPreferencesKey("calm_days")
-    private val onboardingDoneKey = booleanPreferencesKey("onboarding_done")
-    private val onboardingOfferedKey = booleanPreferencesKey("onboarding_offered")
-    private val onboardingFreshKey = booleanPreferencesKey("onboarding_fresh")
-
-    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
-        AppSettings(
-            homePackages = decodeList(prefs[homePackagesKey]),
-            pinnedPackages = decodeList(prefs[pinnedPackagesKey]),
-            hideIcons = prefs[hideIconsKey] ?: true,
-            monochrome = prefs[monochromeKey] ?: false,
-            wallpaperOpacity = (prefs[wallpaperOpacityKey] ?: 0).coerceIn(0, 100),
-            dailyLimitMinutes = prefs[dailyLimitKey] ?: 180,
-            batchNotifications = prefs[batchKey] ?: true,
-            themeMode = runCatching {
-                ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.System.name)
-            }.getOrDefault(ThemeMode.System),
-            appLimitsMinutes = decodeLimits(prefs[limitsKey]),
-            seeded = prefs[seededKey] ?: false,
-            nextLauncherPromptAt = prefs[nextLauncherPromptKey] ?: 0L,
-            wasDefaultHome = prefs[wasDefaultHomeKey] ?: false,
-            quickAppTokens = QuickApps.parseStored(prefs[quickAppsKey]),
-            calmDays = decodeCalmDays(prefs[calmDaysKey]),
-            onboardingDone = prefs[onboardingDoneKey] ?: false,
-            onboardingOffered = prefs[onboardingOfferedKey] ?: false,
-            onboardingFresh = prefs[onboardingFreshKey] ?: false
+    val settings: Flow<AppSettings> = flow {
+        ensureMigrated()
+        emitAll(
+            combine(
+                dao.observeSettings(),
+                dao.observeHomeApps(),
+                dao.observeLimits(),
+                dao.observeQuickSlots()
+            ) { row, home, limits, slots ->
+                toAppSettings(row ?: SettingsEntity(), home, limits, slots)
+            }
         )
     }
 
     suspend fun setHomePackages(packages: List<String>) {
-        context.dataStore.edit { it[homePackagesKey] = packages.joinToString("\n") }
+        ensureMigrated()
+        val pinned = dao.getHomeApps().filter { it.pinned }.map { it.appId }.toSet()
+        replaceHome(packages, pinned)
     }
 
     suspend fun setPinnedPackages(packages: List<String>) {
-        context.dataStore.edit { it[pinnedPackagesKey] = packages.joinToString("\n") }
+        ensureMigrated()
+        val current = dao.getHomeApps()
+        val homeOrder = current.map { it.appId }.ifEmpty { packages }
+        val merged = (homeOrder + packages.filter { it !in homeOrder }).distinct()
+        replaceHome(merged, packages.toSet())
     }
 
     suspend fun setWallpaperOpacity(value: Int) {
-        context.dataStore.edit { it[wallpaperOpacityKey] = value.coerceIn(0, 100) }
+        updateSettings { it.copy(wallpaperOpacity = value.coerceIn(0, 100)) }
     }
 
     suspend fun setHideIcons(value: Boolean) {
-        context.dataStore.edit { it[hideIconsKey] = value }
+        updateSettings { it.copy(hideIcons = value) }
     }
 
     suspend fun setMonochrome(value: Boolean) {
-        context.dataStore.edit { it[monochromeKey] = value }
+        updateSettings { it.copy(monochrome = value) }
     }
 
     suspend fun setDailyLimitMinutes(value: Int) {
-        context.dataStore.edit { it[dailyLimitKey] = value.coerceAtLeast(0) }
+        updateSettings { it.copy(dailyLimitMinutes = value.coerceAtLeast(0)) }
     }
 
     suspend fun setBatchNotifications(value: Boolean) {
-        context.dataStore.edit { it[batchKey] = value }
+        updateSettings { it.copy(batchNotifications = value) }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.dataStore.edit { it[themeKey] = mode.name }
+        updateSettings { it.copy(themeMode = mode.name) }
     }
 
     suspend fun setAppLimit(packageName: String, minutes: Int?) {
-        context.dataStore.edit { prefs ->
-            val current = decodeLimits(prefs[limitsKey]).toMutableMap()
-            if (minutes == null || minutes < 0) current.remove(packageName) else current[packageName] = minutes
-            prefs[limitsKey] = encodeLimits(current)
+        ensureMigrated()
+        val current = dao.getLimits().associate { it.packageName to it.minutes }.toMutableMap()
+        if (minutes == null || minutes < 0) current.remove(packageName) else current[packageName] = minutes
+        db.withTransaction {
+            dao.clearLimits()
+            if (current.isNotEmpty()) {
+                dao.insertLimits(current.map { AppLimitEntity(it.key, it.value) })
+            }
         }
     }
 
     suspend fun markSeeded(packages: List<String>) {
-        context.dataStore.edit {
-            it[seededKey] = true
-            it[homePackagesKey] = packages.joinToString("\n")
+        ensureMigrated()
+        db.withTransaction {
+            val current = dao.getSettings() ?: SettingsEntity()
+            dao.upsertSettings(current.copy(seeded = true))
+            val pinned = dao.getHomeApps().filter { it.pinned }.map { it.appId }.toSet()
+            dao.clearHomeApps()
+            if (packages.isNotEmpty()) {
+                dao.insertHomeApps(
+                    packages.mapIndexed { index, id ->
+                        HomeAppEntity(appId = id, position = index, pinned = id in pinned)
+                    }
+                )
+            }
         }
     }
 
     suspend fun snoozeLauncherPrompt(days: Int) {
         val until = System.currentTimeMillis() + days.coerceAtLeast(1) * DAY_MS
-        context.dataStore.edit { it[nextLauncherPromptKey] = until }
+        updateSettings { it.copy(nextLauncherPromptAt = until) }
     }
 
     suspend fun setWasDefaultHome(value: Boolean) {
-        context.dataStore.edit { it[wasDefaultHomeKey] = value }
+        updateSettings { it.copy(wasDefaultHome = value) }
     }
 
     suspend fun setQuickAppTokens(tokens: List<String?>) {
-        context.dataStore.edit { prefs ->
-            val encoded = QuickApps.encode(tokens)
-            if (encoded == null) prefs.remove(quickAppsKey) else prefs[quickAppsKey] = encoded
-        }
+        ensureMigrated()
+        writeQuickSlots(tokens)
     }
 
     suspend fun setQuickSlot(index: Int, token: String?) {
         if (index !in 0 until QuickApps.SLOT_COUNT) return
         if (token != null && ('\n' in token || '\r' in token)) return
-        context.dataStore.edit { prefs ->
-            val current = QuickApps.parseStored(prefs[quickAppsKey])
-                ?: List(QuickApps.SLOT_COUNT) { null }
-            val next = current.toMutableList()
-            next[index] = token?.trim()?.ifEmpty { null }
-            val encoded = QuickApps.encode(next)
-            if (encoded == null) prefs.remove(quickAppsKey) else prefs[quickAppsKey] = encoded
-        }
+        ensureMigrated()
+        val current = List(QuickApps.SLOT_COUNT) { slot ->
+            dao.getQuickSlots().firstOrNull { it.slotIndex == slot }?.token
+        }.toMutableList()
+        current[index] = token?.trim()?.ifEmpty { null }
+        writeQuickSlots(current)
     }
 
     suspend fun setCalmDays(days: Map<Long, Boolean>) {
-        context.dataStore.edit { prefs ->
-            val encoded = encodeCalmDays(days)
-            if (encoded.isEmpty()) prefs.remove(calmDaysKey) else prefs[calmDaysKey] = encoded
-        }
+        updateSettings { it.copy(calmDays = encodeCalmDays(days)) }
     }
 
     suspend fun setOnboardingDone(value: Boolean) {
-        context.dataStore.edit { it[onboardingDoneKey] = value }
+        updateSettings { it.copy(onboardingDone = value) }
     }
 
     suspend fun setOnboardingOffered(value: Boolean) {
-        context.dataStore.edit { it[onboardingOfferedKey] = value }
+        updateSettings { it.copy(onboardingOffered = value) }
     }
 
     suspend fun setOnboardingFresh(value: Boolean) {
-        context.dataStore.edit { it[onboardingFreshKey] = value }
+        updateSettings { it.copy(onboardingFresh = value) }
     }
 
     suspend fun resetAll() {
-        context.dataStore.edit { it.clear() }
+        ensureMigrated()
+        db.withTransaction {
+            dao.clearSettings()
+            dao.clearHomeApps()
+            dao.clearLimits()
+            dao.clearQuickSlots()
+            dao.clearUsageDays()
+            dao.upsertSettings(SettingsEntity())
+        }
+        runCatching {
+            context.legacyStore.edit { it.clear() }
+        }
     }
 
-    companion object {
-        private const val DAY_MS = 24L * 60L * 60L * 1000L
+    private suspend fun writeQuickSlots(tokens: List<String?>) {
+        val padded = List(QuickApps.SLOT_COUNT) { index ->
+            tokens.getOrNull(index)?.trim()?.ifEmpty { null }
+        }
+        db.withTransaction {
+            dao.clearQuickSlots()
+            if (padded.any { it != null }) {
+                dao.insertQuickSlots(
+                    padded.mapIndexed { index, token ->
+                        QuickSlotEntity(slotIndex = index, token = token)
+                    }
+                )
+            }
+        }
+    }
+
+    private suspend fun replaceHome(packages: List<String>, pinned: Set<String>) {
+        db.withTransaction {
+            dao.clearHomeApps()
+            if (packages.isNotEmpty()) {
+                dao.insertHomeApps(
+                    packages.mapIndexed { index, id ->
+                        HomeAppEntity(appId = id, position = index, pinned = id in pinned)
+                    }
+                )
+            }
+        }
+    }
+
+    private suspend fun updateSettings(transform: (SettingsEntity) -> SettingsEntity) {
+        ensureMigrated()
+        val current = dao.getSettings() ?: SettingsEntity()
+        dao.upsertSettings(transform(current))
+    }
+
+    private suspend fun ensureMigrated() {
+        if (migrated) return
+        migrateMutex.withLock {
+            if (migrated) return
+            if (dao.getSettings() != null) {
+                migrated = true
+                return
+            }
+            val prefs = runCatching { context.legacyStore.data.first() }.getOrNull()
+            if (prefs != null && prefs.asMap().isNotEmpty()) {
+                importLegacy(prefs)
+            } else {
+                dao.upsertSettings(SettingsEntity())
+            }
+            migrated = true
+        }
+    }
+
+    private suspend fun importLegacy(prefs: Preferences) {
+        val home = decodeList(prefs[homePackagesKey])
+        val pinned = decodeList(prefs[pinnedPackagesKey]).toSet()
+        val limits = decodeLimits(prefs[limitsKey])
+        val quick = QuickApps.parseStored(prefs[quickAppsKey])
+        val theme = runCatching {
+            ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.System.name)
+        }.getOrDefault(ThemeMode.System)
+        db.withTransaction {
+            dao.upsertSettings(
+                SettingsEntity(
+                    hideIcons = prefs[hideIconsKey] ?: true,
+                    monochrome = prefs[monochromeKey] ?: false,
+                    wallpaperOpacity = prefs[wallpaperOpacityKey] ?: 100,
+                    dailyLimitMinutes = prefs[dailyLimitKey] ?: 180,
+                    batchNotifications = prefs[batchKey] ?: true,
+                    themeMode = theme.name,
+                    seeded = prefs[seededKey] ?: false,
+                    nextLauncherPromptAt = prefs[nextLauncherPromptKey] ?: 0L,
+                    wasDefaultHome = prefs[wasDefaultHomeKey] ?: false,
+                    calmDays = prefs[calmDaysKey] ?: "",
+                    onboardingDone = prefs[onboardingDoneKey] ?: false,
+                    onboardingOffered = prefs[onboardingOfferedKey] ?: false,
+                    onboardingFresh = prefs[onboardingFreshKey] ?: false
+                )
+            )
+            if (home.isNotEmpty()) {
+                dao.insertHomeApps(
+                    home.mapIndexed { index, id ->
+                        HomeAppEntity(appId = id, position = index, pinned = id in pinned)
+                    }
+                )
+            }
+            if (limits.isNotEmpty()) {
+                dao.insertLimits(limits.map { AppLimitEntity(it.key, it.value) })
+            }
+            if (quick != null && quick.any { it != null }) {
+                dao.insertQuickSlots(
+                    quick.mapIndexed { index, token ->
+                        QuickSlotEntity(slotIndex = index, token = token)
+                    }
+                )
+            }
+        }
+    }
+
+    private fun toAppSettings(
+        row: SettingsEntity,
+        home: List<HomeAppEntity>,
+        limits: List<AppLimitEntity>,
+        slots: List<QuickSlotEntity>
+    ): AppSettings {
+        val ordered = home.sortedBy { it.position }
+        val quick = List(QuickApps.SLOT_COUNT) { index ->
+            slots.firstOrNull { it.slotIndex == index }?.token
+        }
+        return AppSettings(
+            homePackages = ordered.map { it.appId },
+            pinnedPackages = ordered.filter { it.pinned }.map { it.appId },
+            hideIcons = row.hideIcons,
+            monochrome = row.monochrome,
+            wallpaperOpacity = row.wallpaperOpacity.coerceIn(0, 100),
+            dailyLimitMinutes = row.dailyLimitMinutes,
+            batchNotifications = row.batchNotifications,
+            themeMode = runCatching { ThemeMode.valueOf(row.themeMode) }.getOrDefault(ThemeMode.System),
+            appLimitsMinutes = limits.associate { it.packageName to it.minutes },
+            seeded = row.seeded,
+            nextLauncherPromptAt = row.nextLauncherPromptAt,
+            wasDefaultHome = row.wasDefaultHome,
+            quickAppTokens = if (slots.isEmpty() || quick.all { it == null }) null else quick,
+            calmDays = decodeCalmDays(row.calmDays),
+            onboardingDone = row.onboardingDone,
+            onboardingOffered = row.onboardingOffered,
+            onboardingFresh = row.onboardingFresh
+        )
     }
 
     private fun decodeList(raw: String?): List<String> =
@@ -174,6 +314,24 @@ class SettingsRepository(private val context: Context) {
         }.toMap()
     }
 
-    private fun encodeLimits(map: Map<String, Int>): String =
-        map.entries.joinToString("\n") { "${it.key}=${it.value}" }
+    companion object {
+        private const val DAY_MS = 24L * 60L * 60L * 1000L
+        private val homePackagesKey = stringPreferencesKey("home_packages")
+        private val pinnedPackagesKey = stringPreferencesKey("pinned_packages")
+        private val hideIconsKey = booleanPreferencesKey("hide_icons")
+        private val monochromeKey = booleanPreferencesKey("monochrome")
+        private val wallpaperOpacityKey = intPreferencesKey("wallpaper_opacity")
+        private val dailyLimitKey = intPreferencesKey("daily_limit_minutes")
+        private val batchKey = booleanPreferencesKey("batch_notifications")
+        private val themeKey = stringPreferencesKey("theme_mode")
+        private val limitsKey = stringPreferencesKey("app_limits")
+        private val seededKey = booleanPreferencesKey("seeded")
+        private val nextLauncherPromptKey = longPreferencesKey("next_launcher_prompt_at")
+        private val wasDefaultHomeKey = booleanPreferencesKey("was_default_home")
+        private val quickAppsKey = stringPreferencesKey("quick_apps")
+        private val calmDaysKey = stringPreferencesKey("calm_days")
+        private val onboardingDoneKey = booleanPreferencesKey("onboarding_done")
+        private val onboardingOfferedKey = booleanPreferencesKey("onboarding_offered")
+        private val onboardingFreshKey = booleanPreferencesKey("onboarding_fresh")
+    }
 }

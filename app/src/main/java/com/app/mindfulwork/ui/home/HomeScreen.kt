@@ -41,10 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,8 +59,10 @@ import com.app.mindfulwork.data.Quote
 import com.app.mindfulwork.data.ResolvedQuickSlot
 import com.app.mindfulwork.logic.NudgeBar
 import com.app.mindfulwork.logic.ScreenTimeRing
+import com.app.mindfulwork.ui.LocalHazeState
 import com.app.mindfulwork.ui.apps.AppActionSheet
 import com.app.mindfulwork.ui.apps.AppLimitDialog
+import com.app.mindfulwork.ui.components.captureLauncherFrost
 import com.app.mindfulwork.ui.components.swipeDownFromTop
 import com.app.mindfulwork.ui.onboarding.QuickSetupHint
 import com.app.mindfulwork.ui.components.swipeHorizontally
@@ -66,6 +70,7 @@ import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
 import com.app.mindfulwork.ui.theme.QuoteSerif
 import com.app.mindfulwork.util.formatHomeDate
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
@@ -110,10 +115,17 @@ fun HomeScreen(
     nudgeBarAnimationProgress: Float? = null
 ) {
     val colors = LocalGeistColors.current
+    val hazeState = LocalHazeState.current
+    val view = LocalView.current
     var actionsFor by remember(previewActionsForLabel) {
         mutableStateOf(apps.firstOrNull { it.label == previewActionsForLabel })
     }
     var limitFor by remember { mutableStateOf<InstalledApp?>(null) }
+    var frostSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    fun openFrost(then: () -> Unit) {
+        frostSnapshot = captureLauncherFrost(view)
+        then()
+    }
     LaunchedEffect(undoKey) {
         if (undoKey != null) {
             delay(4_000)
@@ -145,6 +157,13 @@ fun HomeScreen(
         Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(
+                            if (hazeState != null) {
+                                Modifier.hazeSource(state = hazeState, zIndex = 1f)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .pointerInput(Unit) {
@@ -217,7 +236,7 @@ fun HomeScreen(
                                         hideIcons = hideIcons,
                                         pinned = isPinned(app),
                                         onClick = { onLaunch(app) },
-                                        onLongClick = { actionsFor = app }
+                                        onLongClick = { openFrost { actionsFor = app } }
                                     )
                                 }
                                 HomeAppRow(
@@ -282,7 +301,7 @@ fun HomeScreen(
                                     QuickAppsDock(
                                         slots = quickSlots,
                                         onClick = onQuickSlot,
-                                        onLongClick = { app -> actionsFor = app }
+                                        onLongClick = { app -> openFrost { actionsFor = app } }
                                     )
                                 }
                             }
@@ -292,6 +311,7 @@ fun HomeScreen(
         actionsFor?.let { app ->
             AppActionSheet(
                 app = app,
+                frost = frostSnapshot,
                 onHome = apps.any { it.id == app.id },
                 pinned = isPinned(app),
                 canUninstall = canUninstall(app),
@@ -315,7 +335,10 @@ fun HomeScreen(
                     onUninstall(app)
                     actionsFor = null
                 },
-                onDismiss = { actionsFor = null },
+                onDismiss = {
+                    actionsFor = null
+                    frostSnapshot = null
+                },
                 onSetLimit = {
                     limitFor = app
                     actionsFor = null

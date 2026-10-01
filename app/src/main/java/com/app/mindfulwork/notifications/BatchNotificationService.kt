@@ -2,6 +2,7 @@ package com.app.mindfulwork.notifications
 
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.app.mindfulwork.MindfulWorkApplication
 import com.app.mindfulwork.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +18,7 @@ class BatchNotificationService : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
-        settings = SettingsRepository(applicationContext)
+        settings = (application as MindfulWorkApplication).settingsRepository
     }
 
     override fun onDestroy() {

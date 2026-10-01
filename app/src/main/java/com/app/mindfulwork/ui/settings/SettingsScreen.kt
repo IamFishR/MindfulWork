@@ -169,7 +169,7 @@ fun SettingsScreen(
             )
             GeistSlider(
                 title = "Wallpaper opacity",
-                subtitle = "Dim the wallpaper behind Home. 0 keeps it clear.",
+                subtitle = "Dim the wallpaper behind Home. 100 is solid. 0 keeps it clear.",
                 value = settings.wallpaperOpacity,
                 onValueChange = onWallpaperOpacity
             )
