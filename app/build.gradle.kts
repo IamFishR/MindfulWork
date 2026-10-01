@@ -16,9 +16,7 @@ val hasReleaseSigning = releaseKeystorePath.isNotBlank() &&
 android {
     namespace = "com.app.mindfulwork"
     compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
+        version = release(37)
     }
 
     defaultConfig {
@@ -83,7 +81,5 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
-    implementation(libs.haze)
-    implementation(libs.haze.materials)
     testImplementation(libs.junit)
 }

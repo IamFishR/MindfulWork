@@ -14,7 +14,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,35 +33,35 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.mindfulwork.data.InstalledApp
 import com.app.mindfulwork.logic.listEntranceProgress
-import com.app.mindfulwork.ui.LocalHazeState
-import com.app.mindfulwork.ui.components.FrostedLayer
 import com.app.mindfulwork.ui.components.ScreenHeader
-import com.app.mindfulwork.ui.components.captureLauncherFrost
 import com.app.mindfulwork.ui.components.SearchField
 import com.app.mindfulwork.ui.components.SectionLabel
 import com.app.mindfulwork.ui.components.swipeHorizontally
@@ -70,12 +69,12 @@ import com.app.mindfulwork.ui.motion.LocalReducedMotion
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
 import com.app.mindfulwork.util.AppIcons
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val Alphabet: List<Char> = listOf('#') + ('A'..'Z').toList()
+
+private data class LetterBubble(val letter: Char, val centerYInRoot: Float)
 
 private fun sectionLetter(label: String): Char {
     val first = label.trim().firstOrNull()?.uppercaseChar() ?: '#'
@@ -109,23 +108,18 @@ fun AllAppsScreen(
     val colors = LocalGeistColors.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val hazeState = LocalHazeState.current ?: rememberHazeState()
-    val view = LocalView.current
+    val density = LocalDensity.current
     var query by remember { mutableStateOf("") }
     var actionsFor by remember { mutableStateOf<InstalledApp?>(null) }
     var limitFor by remember { mutableStateOf<InstalledApp?>(null) }
     var showIndex by remember { mutableStateOf(false) }
     var indexMounted by remember { mutableStateOf(false) }
-    var frostSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
-    fun openFrost(then: () -> Unit) {
-        frostSnapshot = captureLauncherFrost(view)
-        then()
-    }
+    var letterBubble by remember { mutableStateOf<LetterBubble?>(null) }
+    var hostTop by remember { mutableFloatStateOf(0f) }
     fun openIndex() {
-        openFrost {
-            indexMounted = true
-            showIndex = true
-        }
+        letterBubble = null
+        indexMounted = true
+        showIndex = true
     }
     fun closeIndex() {
         showIndex = false
@@ -201,6 +195,7 @@ fun AllAppsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { hostTop = it.positionInRoot().y }
             .swipeHorizontally(
                 enabled = actionsFor == null && limitFor == null && !indexMounted,
                 onSwipeRight = onBack
@@ -209,7 +204,6 @@ fun AllAppsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = hazeState, zIndex = 1f)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
@@ -253,7 +247,7 @@ fun AllAppsScreen(
                                         hideIcons = hideIcons,
                                         rise = riseFor("recent-${app.id}"),
                                         onClick = { onLaunch(app) },
-                                        onLongClick = { openFrost { actionsFor = app } }
+                                        onLongClick = { actionsFor = app }
                                     )
                                 }
                             }
@@ -274,7 +268,7 @@ fun AllAppsScreen(
                                     hideIcons = hideIcons,
                                     rise = riseFor(app.id),
                                     onClick = { onLaunch(app) },
-                                    onLongClick = { openFrost { actionsFor = app } }
+                                    onLongClick = { actionsFor = app }
                                 )
                             }
                         }
@@ -284,6 +278,7 @@ fun AllAppsScreen(
                             present = presentLetters,
                             scrubLetter = scrubLetter,
                             onLetter = { jumpTo(it) },
+                            onBubble = { letterBubble = it },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxHeight()
@@ -292,9 +287,29 @@ fun AllAppsScreen(
                     }
                 }
             }
+        letterBubble?.let { bubble ->
+            val y = with(density) { (bubble.centerYInRoot - hostTop).toDp() - 22.dp }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 32.dp)
+                    .offset(y = y)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.textPrimary),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = bubble.letter.toString(),
+                    color = colors.background,
+                    fontFamily = GeistSans,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp
+                )
+            }
+        }
         if (indexMounted && query.isBlank()) {
             LetterIndexOverlay(
-                snapshot = frostSnapshot,
                 present = presentLetters,
                 visible = showIndex,
                 onLetter = { letter ->
@@ -304,14 +319,12 @@ fun AllAppsScreen(
                 onDismiss = { closeIndex() },
                 onHidden = {
                     indexMounted = false
-                    frostSnapshot = null
                 }
             )
         }
             actionsFor?.let { app ->
                 AppActionSheet(
                     app = app,
-                    frost = frostSnapshot,
                     onHome = isOnHome(app),
                     pinned = isPinned(app),
                     canUninstall = canUninstall(app),
@@ -337,7 +350,6 @@ fun AllAppsScreen(
                     },
                     onDismiss = {
                         actionsFor = null
-                        frostSnapshot = null
                     },
                     onSetLimit = {
                         limitFor = app
@@ -390,7 +402,6 @@ private fun LetterStrip(
 
 @Composable
 private fun LetterIndexOverlay(
-    snapshot: ImageBitmap?,
     present: Set<Char>,
     visible: Boolean,
     onLetter: (Char) -> Unit,
@@ -420,17 +431,8 @@ private fun LetterIndexOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = p }
-        ) {
-            if (snapshot != null) {
-                FrostedLayer(snapshot = snapshot, tintAlpha = 0.18f) {}
-            } else {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(colors.background.copy(alpha = 0.92f))
-                )
-            }
-        }
+                .background(colors.background.copy(alpha = 0.92f))
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -537,39 +539,43 @@ private fun RecentPermissionNote(onRequest: () -> Unit) {
 private fun AlphabetRail(
     present: Set<Char>,
     onLetter: (Char) -> Unit,
+    onBubble: (LetterBubble?) -> Unit,
     scrubLetter: Char? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalGeistColors.current
     val haptic = LocalHapticFeedback.current
     var active by remember { mutableStateOf<Char?>(null) }
+    var railCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val shown = scrubLetter ?: active
-    BoxWithConstraints(
-        modifier = modifier.width(76.dp)
-    ) {
-        val index = shown?.let { Alphabet.indexOf(it) } ?: -1
-        val bubble = shown
-        if (bubble != null && index >= 0 && maxHeight > 0.dp) {
-            val y = maxHeight * ((index + 0.5f) / Alphabet.size) - 22.dp
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 30.dp)
-                    .offset(y = y.coerceIn(0.dp, (maxHeight - 44.dp).coerceAtLeast(0.dp)))
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.textPrimary),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = bubble.toString(),
-                    color = colors.background,
-                    fontFamily = GeistSans,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
-                )
-            }
+    fun publish(coords: LayoutCoordinates?) {
+        val letter = shown
+        if (letter == null || coords == null || !coords.isAttached) {
+            onBubble(null)
+            return
         }
+        val index = Alphabet.indexOf(letter)
+        if (index < 0 || coords.size.height <= 0) {
+            onBubble(null)
+            return
+        }
+        val localY = coords.size.height * ((index + 0.5f) / Alphabet.size)
+        onBubble(LetterBubble(letter, coords.positionInRoot().y + localY))
+    }
+    DisposableEffect(Unit) {
+        onDispose { onBubble(null) }
+    }
+    LaunchedEffect(shown, railCoords) {
+        publish(railCoords)
+    }
+    Box(
+        modifier = modifier
+            .width(28.dp)
+            .onGloballyPositioned {
+                railCoords = it
+                publish(it)
+            }
+    ) {
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)

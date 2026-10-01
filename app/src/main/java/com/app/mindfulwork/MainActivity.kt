@@ -63,11 +63,9 @@ import com.app.mindfulwork.ui.pause.BreathingPauseScreen
 import com.app.mindfulwork.ui.settings.QuickAppsScreen
 import com.app.mindfulwork.ui.settings.SettingsScreen
 import com.app.mindfulwork.ui.stats.StatsScreen
-import com.app.mindfulwork.ui.LocalHazeState
 import com.app.mindfulwork.ui.theme.LocalMonochrome
 import com.app.mindfulwork.ui.theme.MindfulWorkTheme
 import com.app.mindfulwork.ui.theme.ThemeCrossfade
-import dev.chrisbanes.haze.rememberHazeState
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -97,8 +95,6 @@ class MainActivity : ComponentActivity() {
                             monochrome = shownMono,
                             statusBarDark = dark
                         ) {
-                            val hazeState = rememberHazeState()
-                            CompositionLocalProvider(LocalHazeState provides hazeState) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -129,7 +125,6 @@ class MainActivity : ComponentActivity() {
                                         onFinished = viewModel::finishOnboarding
                                     )
                                 }
-                            }
                             }
                         }
                     }

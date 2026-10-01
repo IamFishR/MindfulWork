@@ -35,13 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.mindfulwork.data.InstalledApp
-import com.app.mindfulwork.ui.components.FrostedLayer
 import com.app.mindfulwork.ui.theme.GeistSans
 import com.app.mindfulwork.ui.theme.LocalGeistColors
 
@@ -57,7 +55,6 @@ fun AppActionSheet(
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
-    frost: ImageBitmap? = null,
     onSetLimit: (() -> Unit)? = null,
     onHide: (() -> Unit)? = null,
     onViewUsage: (() -> Unit)? = null
@@ -134,14 +131,12 @@ fun AppActionSheet(
             }
         }
     }
-    if (frost != null) {
-        FrostedLayer(snapshot = frost, tintAlpha = 0.12f, content = sheet)
-    } else {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(colors.background.copy(alpha = 0.88f))
-        ) { sheet() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.background.copy(alpha = 0.88f))
+    ) {
+        sheet()
     }
 }
 

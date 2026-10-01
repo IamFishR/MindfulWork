@@ -25,6 +25,7 @@ abstract class MindfulWorkDatabase : RoomDatabase() {
         fun create(context: Context): MindfulWorkDatabase =
             Room.databaseBuilder(context, MindfulWorkDatabase::class.java, NAME)
                 .fallbackToDestructiveMigration(dropAllTables = true)
+                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
     }
 }
