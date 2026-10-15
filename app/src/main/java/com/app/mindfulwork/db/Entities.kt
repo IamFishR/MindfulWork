@@ -18,7 +18,14 @@ data class SettingsEntity(
     val calmDays: String = "",
     val onboardingDone: Boolean = false,
     val onboardingOffered: Boolean = false,
-    val onboardingFresh: Boolean = false
+    val onboardingFresh: Boolean = false,
+    val parentalMode: String = "Personal",
+    val parentalChoiceDone: Boolean = false,
+    val parentalPinSet: Boolean = false,
+    val parentalRecoveryShown: Boolean = false,
+    val parentalPaired: Boolean = false,
+    val parentalDeviceId: String = "",
+    val parentalPeerId: String = ""
 )
 
 @Entity(tableName = "home_apps")

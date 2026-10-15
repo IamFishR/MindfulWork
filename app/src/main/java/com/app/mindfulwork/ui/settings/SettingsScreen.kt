@@ -64,7 +64,9 @@ fun SettingsScreen(
     onOpenHome: () -> Unit,
     onOpenStats: () -> Unit,
     onReset: () -> Unit,
-    onQuickSetup: () -> Unit = {}
+    onQuickSetup: () -> Unit = {},
+    parentalSubtitle: String = "Off. This phone is for you.",
+    onParentalControl: () -> Unit = {}
 ) {
     val colors = LocalGeistColors.current
     var showReset by remember { mutableStateOf(false) }
@@ -100,6 +102,22 @@ fun SettingsScreen(
                         fontFamily = GeistSans,
                         fontWeight = FontWeight.Medium,
                         fontSize = 16.sp
+                    )
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+            Hairline()
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Parental control")
+            SettingsRow(
+                title = "Parental control",
+                subtitle = parentalSubtitle,
+                onClick = onParentalControl,
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.textMuted
                     )
                 }
             )

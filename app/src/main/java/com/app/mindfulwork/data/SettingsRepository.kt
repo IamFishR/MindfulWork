@@ -16,6 +16,8 @@ import com.app.mindfulwork.db.QuickSlotEntity
 import com.app.mindfulwork.db.SettingsEntity
 import com.app.mindfulwork.logic.decodeCalmDays
 import com.app.mindfulwork.logic.encodeCalmDays
+import com.app.mindfulwork.parental.PairingMessages
+import com.app.mindfulwork.parental.ParentalMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
@@ -155,6 +157,78 @@ class SettingsRepository(
     suspend fun setOnboardingFresh(value: Boolean) {
         updateSettings { it.copy(onboardingFresh = value) }
     }
+
+    suspend fun setParentalMode(mode: ParentalMode, choiceDone: Boolean, deviceId: String) {
+        updateSettings {
+            it.copy(
+                parentalMode = mode.name,
+                parentalChoiceDone = choiceDone,
+                parentalDeviceId = deviceId.ifBlank { it.parentalDeviceId }
+            )
+        }
+    }
+
+    suspend fun setParentalPinSet(value: Boolean) {
+        updateSettings { it.copy(parentalPinSet = value) }
+    }
+
+    suspend fun setParentalRecoveryShown(value: Boolean) {
+        updateSettings { it.copy(parentalRecoveryShown = value) }
+    }
+
+    suspend fun setParentalPaired(value: Boolean) {
+        updateSettings { it.copy(parentalPaired = value) }
+    }
+
+    suspend fun setParentalPeerId(value: String) {
+        updateSettings { it.copy(parentalPeerId = value) }
+    }
+
+    suspend fun setParentalPeer(
+        deviceId: String,
+        peerId: String,
+        paired: Boolean,
+        pinSet: Boolean,
+        recoveryShown: Boolean
+    ) {
+        updateSettings {
+            it.copy(
+                parentalDeviceId = deviceId.ifBlank { it.parentalDeviceId },
+                parentalPeerId = peerId,
+                parentalPaired = paired,
+                parentalPinSet = pinSet,
+                parentalRecoveryShown = recoveryShown
+            )
+        }
+    }
+
+    suspend fun clearParental() {
+        updateSettings {
+            it.copy(
+                parentalMode = "Personal",
+                parentalChoiceDone = false,
+                parentalPinSet = false,
+                parentalRecoveryShown = false,
+                parentalPaired = false,
+                parentalDeviceId = "",
+                parentalPeerId = ""
+            )
+        }
+    }
+
+    suspend fun settingsDeviceId(): String =
+        (dao.getSettings() ?: SettingsEntity()).parentalDeviceId
+
+    suspend fun requireDeviceId(): String {
+        val current = dao.getSettings() ?: SettingsEntity()
+        if (current.parentalDeviceId.isNotBlank()) return current.parentalDeviceId
+        val id = PairingMessages.newDeviceId()
+        dao.upsertSettings(current.copy(parentalDeviceId = id))
+        return id
+    }
+
+    suspend fun peerId(): String =
+        (dao.getSettings() ?: SettingsEntity()).parentalPeerId
 
     suspend fun resetAll() {
         ensureMigrated()
@@ -297,7 +371,14 @@ class SettingsRepository(
             calmDays = decodeCalmDays(row.calmDays),
             onboardingDone = row.onboardingDone,
             onboardingOffered = row.onboardingOffered,
-            onboardingFresh = row.onboardingFresh
+            onboardingFresh = row.onboardingFresh,
+            parentalMode = row.parentalMode,
+            parentalChoiceDone = row.parentalChoiceDone,
+            parentalPinSet = row.parentalPinSet,
+            parentalRecoveryShown = row.parentalRecoveryShown,
+            parentalPaired = row.parentalPaired,
+            parentalDeviceId = row.parentalDeviceId,
+            parentalPeerId = row.parentalPeerId
         )
     }
 

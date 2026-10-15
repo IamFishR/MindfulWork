@@ -26,6 +26,8 @@ import com.app.mindfulwork.logic.mergeCalmDays
 import com.app.mindfulwork.logic.onboardingPresentation
 import com.app.mindfulwork.logic.stayedUnderAllLimits
 import com.app.mindfulwork.logic.visibleStreakCaption
+import com.app.mindfulwork.parental.ParentalMode
+import com.app.mindfulwork.ui.parental.ParentalSetupStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,8 +67,21 @@ private data class Session(
     val undoHide: UndoHide? = null,
     val usageHighlightPackage: String? = null,
     val quickSetupOpen: Boolean = false,
-    val settingsLoaded: Boolean = false
+    val settingsLoaded: Boolean = false,
+    val parentalPanel: ParentalPanel = ParentalPanel.Hidden,
+    val parentalDraft: ParentalMode = ParentalMode.Personal
 )
+
+enum class ParentalPanel {
+    Hidden,
+    Who,
+    PinGate,
+    Setup,
+    ParentHome,
+    ChildStatus,
+    RecoverPin,
+    NewPin
+}
 
 data class UiState(
     val settings: AppSettings = AppSettings(),
@@ -84,7 +99,10 @@ data class UiState(
     val undoHide: UndoHide? = null,
     val usageHighlightPackage: String? = null,
     val onboarding: OnboardingPresentation = OnboardingPresentation.Hidden,
-    val settingsLoaded: Boolean = false
+    val settingsLoaded: Boolean = false,
+    val parentalPanel: ParentalPanel = ParentalPanel.Hidden,
+    val parentalDraft: ParentalMode = ParentalMode.Personal,
+    val parentalMode: ParentalMode = ParentalMode.Personal
 ) {
     val homeApps: List<InstalledApp>
         get() {
@@ -161,7 +179,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             undoHide = sess.undoHide,
             usageHighlightPackage = sess.usageHighlightPackage,
             onboarding = onboarding,
-            settingsLoaded = sess.settingsLoaded
+            settingsLoaded = sess.settingsLoaded,
+            parentalPanel = when {
+                sess.parentalPanel != ParentalPanel.Hidden -> sess.parentalPanel
+                !settings.parentalChoiceDone && onboarding == OnboardingPresentation.Full -> ParentalPanel.Who
+                else -> ParentalPanel.Hidden
+            },
+            parentalDraft = sess.parentalDraft,
+            parentalMode = run {
+                val stored = ParentalMode.fromStored(settings.parentalMode)
+                if (sess.parentalPanel == ParentalPanel.Setup && stored == ParentalMode.Personal) {
+                    sess.parentalDraft
+                } else stored
+            }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
@@ -473,8 +503,135 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetAll() = viewModelScope.launch {
+        app.parentalRepository.wipe()
         app.settingsRepository.resetAll()
+        session.update { it.copy(parentalPanel = ParentalPanel.Hidden, parentalDraft = ParentalMode.Personal) }
         refresh()
+    }
+
+    fun openParentalControl() {
+        val settings = uiState.value.settings
+        val mode = ParentalMode.fromStored(settings.parentalMode)
+        session.update {
+            it.copy(
+                parentalDraft = if (settings.parentalChoiceDone) mode else ParentalMode.Personal,
+                parentalPanel = when {
+                    !settings.parentalChoiceDone || mode == ParentalMode.Personal -> ParentalPanel.Who
+                    settings.parentalPinSet -> ParentalPanel.PinGate
+                    else -> ParentalPanel.Setup
+                }
+            )
+        }
+    }
+
+    fun closeParentalPanel() {
+        session.update { it.copy(parentalPanel = ParentalPanel.Hidden) }
+    }
+
+    fun setParentalDraft(mode: ParentalMode) {
+        session.update { it.copy(parentalDraft = mode) }
+    }
+
+    fun confirmParentalRole() = viewModelScope.launch {
+        val mode = session.value.parentalDraft
+        app.parentalRepository.chooseMode(mode)
+        session.update {
+            it.copy(
+                parentalPanel = when (mode) {
+                    ParentalMode.Personal -> ParentalPanel.Hidden
+                    else -> ParentalPanel.Setup
+                }
+            )
+        }
+        if (mode == ParentalMode.Personal && uiState.value.onboarding != OnboardingPresentation.Full) {
+            app.settingsRepository.setOnboardingDone(true)
+        }
+    }
+
+    fun parentalSetupStep(): ParentalSetupStep {
+        val settings = uiState.value.settings
+        return when (ParentalMode.fromStored(settings.parentalMode)) {
+            ParentalMode.Parent -> when {
+                !settings.parentalPinSet -> ParentalSetupStep.How
+                !settings.parentalRecoveryShown -> ParentalSetupStep.Recovery
+                else -> ParentalSetupStep.PairShow
+            }
+            ParentalMode.Child -> when {
+                settings.parentalPaired -> ParentalSetupStep.Done
+                settings.parentalPeerId.isNotBlank() -> ParentalSetupStep.PairConfirm
+                else -> ParentalSetupStep.Consent
+            }
+            ParentalMode.Personal -> ParentalSetupStep.How
+        }
+    }
+
+    suspend fun saveParentPin(pin: String) = app.parentalRepository.setPin(pin)
+
+    suspend fun loadRecoveryCode(): String = app.parentalRepository.ensureRecoveryCode()
+
+    suspend fun acknowledgeRecovery() = app.parentalRepository.acknowledgeRecovery()
+
+    suspend fun pairingOffer(): String = app.parentalRepository.pairingOfferPayload()
+
+    suspend fun pairingAck(): String = app.parentalRepository.pairingAckPayload()
+
+    suspend fun applyPairOffer(raw: String) = app.parentalRepository.applyOfferFromParent(raw)
+
+    suspend fun applyPairAck(raw: String) = app.parentalRepository.applyAckFromChild(raw)
+
+    suspend fun markChildPaired() = app.parentalRepository.markChildPaired()
+
+    fun verifyParentPin(pin: String): Boolean = app.parentalRepository.verifyPin(pin)
+
+    fun onPinGateSuccess() {
+        val settings = uiState.value.settings
+        val mode = ParentalMode.fromStored(settings.parentalMode)
+        session.update {
+            it.copy(
+                parentalPanel = when {
+                    mode == ParentalMode.Parent && settings.parentalPaired -> ParentalPanel.ParentHome
+                    mode == ParentalMode.Parent -> ParentalPanel.Setup
+                    mode == ParentalMode.Child && settings.parentalPaired -> ParentalPanel.ChildStatus
+                    else -> ParentalPanel.Setup
+                }
+            )
+        }
+    }
+
+    fun openRecoverPin() {
+        session.update { it.copy(parentalPanel = ParentalPanel.RecoverPin) }
+    }
+
+    fun finishParentalSetup() {
+        val mode = ParentalMode.fromStored(uiState.value.settings.parentalMode)
+        session.update {
+            it.copy(
+                parentalPanel = when (mode) {
+                    ParentalMode.Parent -> ParentalPanel.ParentHome
+                    ParentalMode.Child -> ParentalPanel.ChildStatus
+                    ParentalMode.Personal -> ParentalPanel.Hidden
+                }
+            )
+        }
+        viewModelScope.launch { app.settingsRepository.setOnboardingDone(true) }
+    }
+
+    fun sessionSetup() {
+        session.update { it.copy(parentalPanel = ParentalPanel.Setup) }
+    }
+
+    fun submitRecoveryAndContinue(code: String): Boolean {
+        if (!app.parentalRepository.verifyRecovery(code)) return false
+        val mode = ParentalMode.fromStored(uiState.value.settings.parentalMode)
+        if (mode == ParentalMode.Child) {
+            viewModelScope.launch {
+                app.parentalRepository.repairWipeSecret()
+                session.update { it.copy(parentalPanel = ParentalPanel.Setup) }
+            }
+        } else {
+            session.update { it.copy(parentalPanel = ParentalPanel.NewPin) }
+        }
+        return true
     }
 
     fun openUsageAccess() {

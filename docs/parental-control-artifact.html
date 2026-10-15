@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MindfulWork — Parental control screens</title>
+  <style>
+    @font-face {
+      font-family: Geist;
+      src: url("../app/src/main/res/font/geist_wght.ttf") format("truetype");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #ffffff;
+      --bg-muted: #fafafa;
+      --surface: #f2f2f2;
+      --border: #eaeaea;
+      --text: #171717;
+      --text-2: #4d4d4d;
+      --muted: #8f8f8f;
+      --invert-bg: #171717;
+      --invert-text: #ffffff;
+      --accent: #006bff;
+      --success: #46a758;
+      --warning: #ffb224;
+      --warning-text: #9a6b00;
+      --error: #e5484d;
+      --toggle-off: #eaeaea;
+      --phone-w: 390px;
+      --phone-h: 844px;
+      --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .phone[data-theme="dark"] {
+      --bg: #0a0a0a;
+      --bg-muted: #000000;
+      --surface: #1a1a1a;
+      --border: #2e2e2e;
+      --text: #ededed;
+      --text-2: #a1a1a1;
+      --muted: #8f8f8f;
+      --invert-bg: #ededed;
+      --invert-text: #0a0a0a;
+      --accent: #0072f5;
+      --success: #45a557;
+      --warning: #ffb224;
+      --warning-text: #ffb224;
+      --error: #e5484d;
+      --toggle-off: #2e2e2e;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #0a0a0a;
+      color: #a1a1a1;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font: inherit; color: inherit; }
+    button { background: none; border: 0; padding: 0; cursor: pointer; }
+    :focus-visible {
+      outline: 2px solid #0072f5;
+      outline-offset: 3px;
+    }
+
+    .studio {
+      display: grid;
+      grid-template-columns: minmax(280px, 340px) 1fr;
+      min-height: 100vh;
+    }
+    .rail {
+      border-right: 1px solid #1f1f1f;
+      padding: 28px 22px 48px;
+      background: #070707;
+      overflow: auto;
+    }
+    .rail h1 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      color: #ededed;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: #8f8f8f;
+    }
+    .rail > .eyebrow { margin-bottom: 8px; }
+    .rail p {
+      margin: 0 0 18px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #878787;
+    }
+    .rail h2 {
+      margin: 22px 0 8px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: #8f8f8f;
+    }
+    .flow { display: flex; flex-direction: column; gap: 2px; }
+    .flow button {
+      text-align: left;
+      padding: 10px 10px;
+      min-height: 44px;
+      border-radius: 10px;
+      color: #a1a1a1;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .flow button:hover { background: #1a1a1a; color: #ededed; }
+    .flow button[aria-current="true"] { background: #1f1f1f; color: #ededed; }
+    .flow .n {
+      width: 20px; height: 20px; border-radius: 999px;
+      border: 1px solid #2e2e2e;
+      display: grid; place-items: center;
+      font-size: 10px; color: #8f8f8f; flex: 0 0 auto;
+    }
+    .flow button[aria-current="true"] .n { border-color: #ededed; color: #ededed; }
+    .notes { list-style: none; margin: 18px 0 0; padding: 0; }
+    .notes li {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #878787;
+      padding: 7px 0 7px 12px;
+      border-left: 1px solid #2e2e2e;
+    }
+    .notes strong { color: #ededed; font-weight: 500; }
+    .rail-actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+    .ghost {
+      border: 1px solid #2e2e2e;
+      border-radius: 999px;
+      padding: 10px 14px;
+      min-height: 40px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #d4d4d4;
+    }
+    .ghost:hover { border-color: #454545; color: #fff; }
+
+    .stage {
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+      background: #050505;
+      min-height: 100vh;
+    }
+    .phone {
+      width: var(--phone-w);
+      height: var(--phone-h);
+      border-radius: 40px;
+      border: 10px solid #111;
+      box-shadow: 0 0 0 1px #2a2a2a, 0 40px 80px rgba(0,0,0,.55);
+      overflow: hidden;
+      position: relative;
+      background: var(--bg);
+      color: var(--text);
+      transform: scale(0.92);
+      transform-origin: center center;
+    }
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      background: var(--bg);
+      padding-top: 28px;
+    }
+    .screen.on { display: flex; }
+    .screen.wallpaper {
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.78), rgba(255,255,255,.86)),
+        radial-gradient(120% 80% at 50% 0%, #dfe8f2, #c9d4c4 55%, #e8e0d4);
+    }
+    .phone[data-theme="dark"] .screen.wallpaper {
+      background:
+        linear-gradient(180deg, rgba(10,10,10,.72), rgba(10,10,10,.82)),
+        radial-gradient(120% 80% at 50% 0%, #243044, #1b2a22 55%, #2a241c);
+    }
+
+    .status {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 6;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 28px 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      pointer-events: none;
+    }
+    .status .icons { display: flex; gap: 6px; align-items: center; opacity: .7; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .bat { width: 18px; height: 8px; border: 1px solid currentColor; border-radius: 2px; position: relative; }
+    .bat::after { content: ""; position: absolute; inset: 1px 6px 1px 1px; background: currentColor; }
+
+    .body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 28px 0;
+      min-height: 0;
+      overflow: auto;
+    }
+    .body.tight { padding-left: 8px; padding-right: 8px; }
+    .kicker {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 16px 0 12px;
+    }
+    h3 {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.6px;
+      line-height: 1.15;
+      color: var(--text);
+    }
+    .lede {
+      margin: 8px 0 0;
+      font-size: 15px;
+      line-height: 21px;
+      color: var(--text-2);
+    }
+    .dots { display: flex; gap: 8px; margin: 20px 0 8px; }
+    .dots i {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--border); display: block;
+    }
+    .dots i.on { width: 8px; height: 8px; background: var(--text); margin-top: -1px; }
+
+    .grow { flex: 1; }
+    .foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0 28px;
+      min-height: 64px;
+    }
+    .link {
+      font-size: 16px;
+      color: var(--muted);
+      min-height: 44px;
+      padding: 12px 4px;
+    }
+    .link.primary { color: var(--text); font-weight: 500; }
+    .link:disabled { opacity: .35; }
+
+    .choice {
+      width: 100%;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      text-align: left;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+      min-height: 72px;
+      color: var(--text);
+    }
+    .choice:last-of-type { border-bottom: 0; }
+    .radio {
+      width: 18px; height: 18px; border-radius: 50%;
+      border: 1.5px solid var(--muted);
+      margin-top: 3px; flex: 0 0 auto;
+      display: grid; place-items: center;
+    }
+    .choice[aria-checked="true"] .radio { border-color: var(--text); }
+    .choice[aria-checked="true"] .radio span {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--text);
+    }
+    .choice b { display: block; font-weight: 500; font-size: 16px; }
+    .choice span { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); font-weight: 400; }
+    .chip {
+      display: inline-block;
+      margin-left: 8px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      vertical-align: 1px;
+    }
+
+    .note {
+      margin-top: 18px;
+      padding: 14px 0 0;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      text-align: left;
+      padding: 16px 24px;
+      min-height: 64px;
+      color: var(--text);
+    }
+    .row .meta { flex: 1; }
+    .row b { display: block; font-weight: 500; font-size: 16px; }
+    .row span { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); font-weight: 400; }
+    .row em { font-style: normal; font-size: 16px; font-weight: 500; color: var(--text); }
+    .chev { color: var(--muted); font-size: 18px; }
+    .hair { height: 1px; background: var(--border); margin: 0 24px; }
+    .section {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 16px 24px 8px;
+    }
+
+    .pin-row { display: flex; gap: 10px; margin: 28px 0 8px; justify-content: space-between; }
+    .pin-box {
+      width: 44px; height: 52px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: grid; place-items: center;
+      font-size: 22px; font-weight: 500;
+    }
+    .pin-box.filled { border-color: var(--text); }
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px 12px;
+      padding: 8px 8px 20px;
+    }
+    .key {
+      height: 56px;
+      border-radius: 12px;
+      font-size: 22px;
+      font-weight: 500;
+      color: var(--text);
+    }
+    .key:hover { background: var(--surface); }
+    .key.ghost-k { font-size: 13px; font-weight: 500; color: var(--muted); }
+
+    .code-block {
+      margin: 24px 0 8px;
+      padding: 18px 12px;
+      background: var(--surface);
+      border-radius: 12px;
+      text-align: center;
+      font-size: 18px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      white-space: nowrap;
+      overflow-x: auto;
+      color: var(--text);
+    }
+    .warn-text { color: var(--warning-text); font-weight: 500; font-style: normal; }
+    .otp {
+      margin: 28px 0 8px;
+      font-size: 44px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-align: center;
+      color: var(--text);
+    }
+    .center { text-align: center; }
+
+    .qr-wrap {
+      margin: 28px auto 8px;
+      width: 228px; height: 228px;
+      padding: 12px;
+      background: #fff;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+    }
+    .phone[data-theme="dark"] .qr-wrap { border-color: #2e2e2e; }
+    .qr-wrap img {
+      width: 100%; height: 100%;
+      display: block;
+      image-rendering: pixelated;
+    }
+    .scan {
+      margin: 20px auto;
+      width: 240px; height: 240px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+      background: #1a1a1a;
+    }
+    .scan::before {
+      content: "";
+      position: absolute; inset: 18px;
+      border: 1.5px solid rgba(255,255,255,.55);
+      border-radius: 12px;
+    }
+    .scan i {
+      position: absolute; left: 18px; right: 18px; height: 2px;
+      background: #ededed; top: 40%;
+      animation: scan 2.4s var(--ease) infinite;
+    }
+    @keyframes scan {
+      0% { top: 22%; }
+      100% { top: 72%; }
+    }
+
+    .pill-row { display: flex; gap: 8px; margin-top: 16px; }
+    .pill {
+      flex: 1;
+      min-height: 44px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-2);
+    }
+    .pill[aria-pressed="true"] {
+      background: var(--invert-bg);
+      color: var(--invert-text);
+      border-color: var(--invert-bg);
+    }
+
+    .cta {
+      display: block;
+      width: 100%;
+      min-height: 52px;
+      border-radius: 14px;
+      background: var(--invert-bg);
+      color: var(--invert-text);
+      font-size: 16px;
+      font-weight: 500;
+    }
+    .cta.quiet {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+      margin-top: 10px;
+    }
+    .lock-actions { padding: 0 28px 28px; }
+    .lock-title {
+      margin-top: 48px;
+      font-size: 34px;
+      font-weight: 600;
+      letter-spacing: -0.8px;
+      line-height: 1.15;
+    }
+    .always {
+      display: flex;
+      justify-content: center;
+      gap: 28px;
+      margin: 18px 0 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .always button { color: var(--text-2); min-height: 44px; font-size: 13px; font-weight: 500; }
+
+    .screen.wallpaper.dim {
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.28), rgba(250,250,250,.34)),
+        radial-gradient(120% 80% at 50% 0%, #c5d3e4, #b7c9b0 55%, #d9ccb8);
+    }
+    .phone[data-theme="dark"] .screen.wallpaper.dim {
+      background:
+        linear-gradient(180deg, rgba(10,10,10,.42), rgba(10,10,10,.5)),
+        radial-gradient(120% 80% at 50% 0%, #3a4d66, #2c4436 55%, #4a3d2e);
+    }
+    .screen.wallpaper.dim .clock,
+    .screen.wallpaper.dim .home-apps span { color: var(--text); }
+    .screen.wallpaper.dim .date,
+    .screen.wallpaper.dim .lede { color: var(--text-2); }
+    .warn-veil {
+      position: absolute; inset: 0;
+      background: rgba(23,23,23,.42);
+      display: flex;
+      align-items: flex-end;
+      padding: 24px 20px 36px;
+      color: #ededed;
+    }
+    .warn-card {
+      width: 100%;
+      background: #171717;
+      border-radius: 16px;
+      padding: 20px 18px 16px;
+    }
+    .warn-card h3 { color: #ededed; font-size: 28px; }
+    .warn-card p { color: #c9c9c9; font-size: 15px; line-height: 21px; margin: 8px 0 20px; }
+    .warn-bar {
+      height: 2px; background: #2e2e2e; border-radius: 2px; overflow: hidden; margin-bottom: 18px;
+    }
+    .warn-bar b { display: block; width: 12%; height: 100%; background: #ffb224; }
+
+    .app-list { margin-top: 28px; }
+    .app {
+      display: flex; align-items: center; gap: 14px;
+      padding: 10px 0;
+      font-size: 18px; font-weight: 500;
+      color: var(--text);
+    }
+    .app i {
+      width: 10px; height: 10px; border-radius: 3px; background: var(--text);
+      opacity: .35;
+    }
+    .clock {
+      font-size: 56px; font-weight: 300; letter-spacing: -1.5px; margin-top: 8px;
+    }
+    .date { font-size: 15px; color: var(--text-2); margin-top: 2px; }
+
+    .toggle {
+      width: 46px; height: 28px; border-radius: 14px;
+      background: var(--invert-bg); position: relative; flex: 0 0 auto;
+    }
+    .toggle.off { background: var(--toggle-off); }
+    .toggle span {
+      position: absolute; top: 2px; left: 20px;
+      width: 24px; height: 24px; border-radius: 50%; background: var(--bg);
+    }
+    .toggle.off span { left: 2px; }
+
+    .home-apps { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 32px; }
+    .home-apps span {
+      font-size: 18px; font-weight: 500; color: var(--text);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+    @media (max-width: 860px) {
+      .studio { grid-template-columns: 1fr; }
+      .rail { border-right: 0; border-bottom: 1px solid #1f1f1f; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio">
+    <aside class="rail">
+      <div class="eyebrow">MindfulWork</div>
+      <h1>Parental control</h1>
+      <p>Offline only. Personal mode stays the default and is unchanged. Review these screens, then we implement milestones 0–1.</p>
+
+      <h2>Setup</h2>
+      <div class="flow" role="listbox" aria-label="Setup screens">
+        <button type="button" data-go="who" aria-current="true"><i class="n">1</i> Who is this phone for</button>
+        <button type="button" data-go="parent-how"><i class="n">2</i> Parent — how this works</button>
+        <button type="button" data-go="pin"><i class="n">3</i> Parent PIN</button>
+        <button type="button" data-go="recovery"><i class="n">4</i> Recovery code</button>
+        <button type="button" data-go="consent"><i class="n">5</i> Child permissions</button>
+      </div>
+
+      <h2>Pairing</h2>
+      <div class="flow">
+        <button type="button" data-go="pair-show"><i class="n">6</i> Parent shows QR</button>
+        <button type="button" data-go="pair-scan"><i class="n">7</i> Child scans</button>
+        <button type="button" data-go="pair-confirm"><i class="n">8</i> Child confirm QR</button>
+        <button type="button" data-go="pair-parent-scan"><i class="n">9</i> Parent scans back</button>
+        <button type="button" data-go="paired"><i class="n">10</i> Paired</button>
+      </div>
+
+      <h2>Parent</h2>
+      <div class="flow">
+        <button type="button" data-go="parent-home"><i class="n">11</i> Parent home</button>
+        <button type="button" data-go="rules"><i class="n">12</i> Rules editor</button>
+        <button type="button" data-go="emergency-parent"><i class="n">13</i> Emergency code</button>
+      </div>
+
+      <h2>Child</h2>
+      <div class="flow">
+        <button type="button" data-go="child-home"><i class="n">14</i> Child Home</button>
+        <button type="button" data-go="warning"><i class="n">15</i> 1-minute warning</button>
+        <button type="button" data-go="lock"><i class="n">16</i> Lock screen</button>
+        <button type="button" data-go="emergency-child"><i class="n">17</i> Enter code</button>
+        <button type="button" data-go="code-ok"><i class="n">18</i> Code worked</button>
+        <button type="button" data-go="unlocked"><i class="n">19</i> Short unlock</button>
+      </div>
+
+      <h2>Recovery</h2>
+      <div class="flow">
+        <button type="button" data-go="forgot"><i class="n">20</i> Forgotten PIN</button>
+        <button type="button" data-go="new-parent"><i class="n">21</i> New parent phone</button>
+      </div>
+
+      <ul class="notes">
+        <li><strong>Personal</strong> is selected by default and continues to today’s Quick setup.</li>
+        <li><strong>Lock copy</strong> is kid-facing. Call is always on screen.</li>
+        <li><strong>Honest line</strong> sits only on parent setup: strong control, not a kiosk.</li>
+      </ul>
+      <div class="rail-actions">
+        <button type="button" class="ghost" id="theme-toggle">Phone: Light</button>
+      </div>
+    </aside>
+
+    <main class="stage">
+      <div class="phone" data-theme="light" id="phone">
+        <div class="status" aria-hidden="true"><span>9:41</span><span class="icons"><span class="dot"></span><span class="bat"></span></span></div>
+
+        <!-- 1 Who -->
+        <section class="screen on" id="who" aria-label="Who is this phone for">
+          <div class="body">
+            <div class="kicker">This phone</div>
+            <h3>Who is this phone for?</h3>
+            <p class="lede">Personal stays the MindfulWork you already have.</p>
+            <div class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
+            <div class="grow" role="radiogroup" aria-label="Phone role">
+              <button type="button" class="choice" role="radio" aria-checked="true" data-role="personal">
+                <span class="radio"><span></span></span>
+                <span><b>Personal <em class="chip">Default</em></b><span>Calm Home for you. No lock.</span></span>
+              </button>
+              <button type="button" class="choice" role="radio" aria-checked="false" data-role="parent">
+                <span class="radio"><span></span></span>
+                <span><b>Parent</b><span>Set rules, see usage, share a code.</span></span>
+              </button>
+              <button type="button" class="choice" role="radio" aria-checked="false" data-role="child">
+                <span class="radio"><span></span></span>
+                <span><b>Child</b><span>Follows the rules. Can lock this phone.</span></span>
+              </button>
+            </div>
+            <div class="foot">
+              <span class="link" id="who-hint">Continues to Quick setup</span>
+              <button type="button" class="link primary" id="who-next">Continue</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2 Parent how -->
+        <section class="screen" id="parent-how" aria-label="How parental control works">
+          <div class="body">
+            <div class="kicker">Parent</div>
+            <h3>How this works</h3>
+            <p class="lede">Rules live on these two phones. No account. No internet needed.</p>
+            <div class="dots" aria-hidden="true"><i></i><i class="on"></i><i></i><i></i></div>
+            <div class="grow">
+              <p class="lede" style="margin-top:20px">You set the rules. The child’s phone keeps them. Usage comes back by QR. Emergency codes work over a phone call.</p>
+              <p class="note">This is strong control, not a kiosk. A factory-reset phone can be locked stronger later.</p>
+            </div>
+            <div class="foot">
+              <button type="button" class="link" data-go="who">Back</button>
+              <button type="button" class="link primary" data-go="pin">Continue</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3 PIN -->
+        <section class="screen" id="pin" aria-label="Create a parent PIN">
+          <div class="body">
+            <div class="kicker">Parent PIN</div>
+            <h3>Create a PIN</h3>
+            <p class="lede">Six digits. It protects rules and emergency codes.</p>
+            <div class="pin-row" aria-hidden="true">
+              <div class="pin-box filled">•</div>
+              <div class="pin-box filled">•</div>
+              <div class="pin-box filled">•</div>
+              <div class="pin-box"></div>
+              <div class="pin-box"></div>
+              <div class="pin-box"></div>
+            </div>
+            <div class="grow"></div>
+          </div>
+          <div class="keypad" aria-label="Number pad">
+            <button type="button" class="key">1</button>
+            <button type="button" class="key">2</button>
+            <button type="button" class="key">3</button>
+            <button type="button" class="key">4</button>
+            <button type="button" class="key">5</button>
+            <button type="button" class="key">6</button>
+            <button type="button" class="key">7</button>
+            <button type="button" class="key">8</button>
+            <button type="button" class="key">9</button>
+            <span></span>
+            <button type="button" class="key">0</button>
+            <button type="button" class="key ghost-k" data-go="recovery">Next</button>
+          </div>
+        </section>
+
+        <!-- 4 Recovery -->
+        <section class="screen" id="recovery" aria-label="Recovery code">
+          <div class="body">
+            <div class="kicker">Keep this</div>
+            <h3>Write this down</h3>
+            <p class="lede">It unlocks a forgotten PIN, and a new parent phone.</p>
+            <div class="code-block" aria-label="Recovery code">MW-7K4P-Q2NM-9XHD-K2P8</div>
+            <p class="lede">We cannot show it again. Put the paper somewhere safe.</p>
+            <div class="grow"></div>
+          </div>
+          <div class="lock-actions">
+            <button type="button" class="cta" data-go="pair-show">I wrote it down</button>
+            <button type="button" class="cta quiet">Print</button>
+          </div>
+        </section>
+
+        <!-- 5 Child consent -->
+        <section class="screen" id="consent" aria-label="Child phone permissions">
+          <div class="body">
+            <div class="kicker">Child phone</div>
+            <h3>A few permissions</h3>
+            <p class="lede">MindfulWork watches which app is open so it can pause the ones you block. Nothing leaves this phone.</p>
+            <div class="grow" style="margin-top:12px">
+              <div class="choice" style="pointer-events:none">
+                <span class="radio"><span></span></span>
+                <span><b>Default Home</b><span>So Home opens MindfulWork.</span></span>
+              </div>
+              <div class="choice" style="pointer-events:none">
+                <span class="radio"><span></span></span>
+                <span><b>Usage access</b><span>To count time per app.</span></span>
+              </div>
+              <div class="choice" style="pointer-events:none">
+                <span class="radio"><span></span></span>
+                <span><b>Accessibility</b><span>To return Home when a blocked app opens. Parental control only.</span></span>
+              </div>
+            </div>
+            <div class="foot">
+              <button type="button" class="link" data-go="who">Not now</button>
+              <button type="button" class="link primary" data-go="pair-scan">Allow</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6 Parent QR -->
+        <section class="screen" id="pair-show" aria-label="Parent pairing QR">
+          <div class="body">
+            <div class="kicker">Pair</div>
+            <h3>Show this to the child</h3>
+            <p class="lede">They scan it in MindfulWork. Works with no internet.</p>
+            <div class="qr-wrap"><img src="sample-pairing-qr.svg" alt="Pairing QR: MW1 pair payload" width="204" height="204" /></div>
+            <p class="lede center">Re-pairing replaces the old secret.</p>
+            <div class="grow"></div>
+            <div class="foot">
+              <button type="button" class="link" data-go="parent-home">Later</button>
+              <button type="button" class="link primary" data-go="pair-parent-scan">I scanned theirs</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7 Child scan -->
+        <section class="screen" id="pair-scan" aria-label="Child scans parent QR">
+          <div class="body">
+            <div class="kicker">Pair</div>
+            <h3>Scan the parent’s code</h3>
+            <p class="lede">Hold the camera over the QR on their phone.</p>
+            <div class="scan" role="img" aria-label="Camera viewfinder"><i></i></div>
+            <div class="grow"></div>
+            <div class="foot">
+              <button type="button" class="link" data-go="consent">Back</button>
+              <button type="button" class="link primary" data-go="pair-confirm">Use camera</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8 Child confirm QR -->
+        <section class="screen" id="pair-confirm" aria-label="Child confirmation QR">
+          <div class="body">
+            <div class="kicker">Almost done</div>
+            <h3>Show this to the parent</h3>
+            <p class="lede">They scan it to finish pairing.</p>
+            <div class="qr-wrap"><img src="sample-confirm-qr.svg" alt="Confirmation QR: MW1 ack payload" width="204" height="204" /></div>
+            <div class="grow"></div>
+            <div class="foot">
+              <span class="link">Waiting…</span>
+              <button type="button" class="link primary" data-go="paired">Paired</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 9 Parent scan back -->
+        <section class="screen" id="pair-parent-scan" aria-label="Parent scans confirmation QR">
+          <div class="body">
+            <div class="kicker">Pair</div>
+            <h3>Scan the child’s code</h3>
+            <p class="lede">Confirms this is the right phone.</p>
+            <div class="scan" role="img" aria-label="Camera viewfinder"><i></i></div>
+            <div class="grow"></div>
+            <div class="foot">
+              <button type="button" class="link" data-go="pair-show">Back</button>
+              <button type="button" class="link primary" data-go="paired">Done</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10 Paired -->
+        <section class="screen" id="paired" aria-label="Pairing complete">
+          <div class="body">
+            <div class="kicker">Ready</div>
+            <h3>Paired</h3>
+            <p class="lede">Rules stay on these two phones. Usage moves by QR. Emergency codes work over a call.</p>
+            <div class="grow"></div>
+            <div class="foot">
+              <span class="link"></span>
+              <button type="button" class="link primary" data-go="parent-home">Continue</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 11 Parent home -->
+        <section class="screen" id="parent-home" aria-label="Parent home">
+          <div class="body tight">
+            <div class="kicker" style="padding-left:16px">Parent</div>
+            <h3 style="padding-left:16px">Child’s phone</h3>
+            <p class="lede" style="padding-left:16px;padding-right:16px">Last QR 2 hours ago · 1h 12m today</p>
+            <div class="section">Today</div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>Instagram</b><span>38m of 30m · <em class="warn-text">8 min over</em></span></div></div>
+            <div class="hair"></div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>YouTube</b><span>24m of 45m</span></div></div>
+            <div class="section">Control</div>
+            <button type="button" class="row" data-go="rules"><div class="meta"><b>Rules</b><span>Limits, bedtime, always-allowed</span></div><span class="chev" aria-hidden="true">›</span></button>
+            <div class="hair"></div>
+            <button type="button" class="row" data-go="emergency-parent"><div class="meta"><b>Emergency code</b><span>Read it on a call</span></div><span class="chev" aria-hidden="true">›</span></button>
+            <div class="hair"></div>
+            <button type="button" class="row" data-go="pair-show"><div class="meta"><b>Pairing</b><span>Show or scan a QR</span></div><span class="chev" aria-hidden="true">›</span></button>
+            <div class="hair"></div>
+            <button type="button" class="row" data-go="forgot"><div class="meta"><b>Recovery</b><span>PIN and new parent phone</span></div><span class="chev" aria-hidden="true">›</span></button>
+          </div>
+        </section>
+
+        <!-- 12 Rules -->
+        <section class="screen" id="rules" aria-label="Rules editor">
+          <div class="body tight">
+            <button type="button" class="row" data-go="parent-home" style="padding-top:8px;padding-bottom:8px;min-height:44px">
+              <span aria-hidden="true">‹</span>
+              <div class="meta"><b style="font-size:22px;letter-spacing:-0.4px">Rules</b></div>
+            </button>
+            <div class="section">Schedule</div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>Bedtime</b><span>9:00 PM – 7:00 AM</span></div><em>On</em></div>
+            <div class="hair"></div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>Allowed window</b><span>4:00 – 6:00 PM</span></div><em>On</em></div>
+            <div class="section">Always allowed</div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>Phone, SOS, Camera, Messages</b><span>Never locked</span></div></div>
+            <div class="hair"></div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>Essentials</b><span>GPay, Maps</span></div><span class="chev" aria-hidden="true">›</span></div>
+            <div class="section">Limits</div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>Instagram</b><span>30 minutes a day</span></div></div>
+            <div class="hair"></div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>YouTube</b><span>45 minutes a day</span></div></div>
+            <div class="section">Blocked</div>
+            <div class="row" style="pointer-events:none"><div class="meta"><b>TikTok, Snapchat</b><span>Opens lock the phone</span></div><span class="chev" aria-hidden="true">›</span></div>
+            <p class="lede" style="padding:12px 24px 24px">1-minute warning, then an immediate lock. Settings stays blocked except emergency call.</p>
+          </div>
+        </section>
+
+        <!-- 13 Emergency parent -->
+        <section class="screen" id="emergency-parent" aria-label="Parent emergency code">
+          <div class="body">
+            <div class="kicker">Hidden · PIN ok</div>
+            <h3>Emergency code</h3>
+            <p class="lede">Read this to them on a call. It works once.</p>
+            <div class="otp" aria-label="Current code">482 193</div>
+            <p class="lede center">Refreshes in 3:12</p>
+            <p class="note">Works once. A used code will not unlock again.</p>
+            <p class="kicker" style="margin-top:28px">Unlock for</p>
+            <div class="pill-row" role="group" aria-label="Unlock duration">
+              <button type="button" class="pill" aria-pressed="false">15 min</button>
+              <button type="button" class="pill" aria-pressed="true">30 min</button>
+              <button type="button" class="pill" aria-pressed="false">60 min</button>
+            </div>
+            <div class="grow"></div>
+            <div class="foot">
+              <button type="button" class="link" data-go="parent-home">Close</button>
+              <span></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 14 Child home -->
+        <section class="screen wallpaper" id="child-home" aria-label="Child home">
+          <div class="body">
+            <div class="clock">4:12</div>
+            <div class="date">Wednesday 15 Oct</div>
+            <div class="home-apps">
+              <span>Phone</span>
+              <span>Messages</span>
+              <span>Camera</span>
+              <span>Maps</span>
+              <span>GPay</span>
+              <span>School</span>
+            </div>
+            <div class="grow"></div>
+            <p class="lede" style="padding-bottom:28px">Until 6:00 PM · YouTube 21m left</p>
+          </div>
+        </section>
+
+        <!-- 15 Warning -->
+        <section class="screen wallpaper dim" id="warning" aria-label="One minute warning">
+          <div class="body" aria-hidden="true">
+            <div class="clock">5:59</div>
+            <div class="date">Wednesday 15 Oct</div>
+            <div class="home-apps">
+              <span>Phone</span>
+              <span>Messages</span>
+              <span>Camera</span>
+              <span>Maps</span>
+            </div>
+          </div>
+          <div class="warn-veil" role="dialog" aria-labelledby="warn-title">
+            <div class="warn-card">
+              <div class="warn-bar"><b></b></div>
+              <h3 id="warn-title">1 minute left</h3>
+              <p>YouTube will pause. Phone still works.</p>
+              <button type="button" class="cta" data-go="lock">Okay</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 16 Lock -->
+        <section class="screen" id="lock" aria-label="Child lock screen">
+          <div class="body">
+            <p class="lock-title">Time’s up.<br>Ask a parent.</p>
+            <p class="lede" style="margin-top:12px">Next unlock 7:00 AM</p>
+            <p class="lede">Phone still works. Everything else waits.</p>
+            <div class="grow"></div>
+            <div class="always">
+              <button type="button">Phone</button>
+              <button type="button">Camera</button>
+            </div>
+          </div>
+          <div class="lock-actions">
+            <button type="button" class="cta">Call</button>
+            <button type="button" class="cta quiet" data-go="emergency-child">Enter a code</button>
+          </div>
+        </section>
+
+        <!-- 17 Emergency child -->
+        <section class="screen" id="emergency-child" aria-label="Child enters emergency code">
+          <div class="body">
+            <div class="kicker">From a parent</div>
+            <h3>Enter the code</h3>
+            <p class="lede">Ask them to read it. It works once.</p>
+            <div class="pin-row" aria-label="Code digits">
+              <div class="pin-box filled">4</div>
+              <div class="pin-box filled">8</div>
+              <div class="pin-box filled">2</div>
+              <div class="pin-box"></div>
+              <div class="pin-box"></div>
+              <div class="pin-box"></div>
+            </div>
+            <p class="lede">4 tries left. 5 wrong tries wait 15 minutes.</p>
+            <div class="grow"></div>
+          </div>
+          <div class="lock-actions">
+            <button type="button" class="cta">Call</button>
+            <button type="button" class="cta quiet" data-go="code-ok">Continue</button>
+          </div>
+        </section>
+
+        <!-- 18 Code worked -->
+        <section class="screen" id="code-ok" aria-label="Emergency code accepted">
+          <div class="body">
+            <div class="kicker">Unlocked</div>
+            <h3>That code worked.</h3>
+            <p class="lede">Open for 30 minutes. This code will not work again.</p>
+            <div class="grow"></div>
+            <div class="foot">
+              <span class="link"></span>
+              <button type="button" class="link primary" data-go="unlocked">Continue</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 18 Unlocked -->
+        <section class="screen wallpaper" id="unlocked" aria-label="Temporary unlock">
+          <div class="body">
+            <div class="clock">6:04</div>
+            <div class="date">Open for 30 minutes</div>
+            <div class="home-apps">
+              <span>Phone</span>
+              <span>Messages</span>
+              <span>Camera</span>
+              <span>Maps</span>
+              <span>GPay</span>
+              <span>School</span>
+            </div>
+            <div class="grow"></div>
+            <p class="lede" style="padding-bottom:28px">Locks again at 6:34. The code will not work twice.</p>
+          </div>
+        </section>
+
+        <!-- 19 Forgot PIN -->
+        <section class="screen" id="forgot" aria-label="Forgotten parent PIN">
+          <div class="body">
+            <div class="kicker">Recovery</div>
+            <h3>Forgotten PIN</h3>
+            <p class="lede">Type the code you wrote down at setup.</p>
+            <div class="code-block" style="letter-spacing:0.08em;font-size:16px;color:var(--muted)">MW-····-····-····-····</div>
+            <p class="lede">Then choose a new six-digit PIN.</p>
+            <div class="grow"></div>
+            <div class="foot">
+              <button type="button" class="link" data-go="parent-home">Back</button>
+              <button type="button" class="link primary" data-go="pin">Continue</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 20 New parent phone -->
+        <section class="screen" id="new-parent" aria-label="Re-pair with a new parent phone">
+          <div class="body">
+            <div class="kicker">Child phone</div>
+            <h3>New parent phone</h3>
+            <p class="lede">Enter the recovery code here, then scan a new pairing QR. The old secret is replaced.</p>
+            <div class="code-block" style="letter-spacing:0.08em;font-size:16px;color:var(--muted)">MW-····-····-····-····</div>
+            <p class="note">The child’s rules stay until the new parent phone sends an update.</p>
+            <div class="grow"></div>
+            <div class="foot">
+              <button type="button" class="link" data-go="lock">Back</button>
+              <button type="button" class="link primary" data-go="pair-scan">Continue</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const phone = document.getElementById("phone");
+    const themeBtn = document.getElementById("theme-toggle");
+    const whoHint = document.getElementById("who-hint");
+    const whoNext = document.getElementById("who-next");
+
+    function selectedRole() {
+      const on = document.querySelector(".choice[data-role][aria-checked='true']");
+      return on ? on.getAttribute("data-role") : "personal";
+    }
+
+    function show(id) {
+      document.querySelectorAll(".screen").forEach((el) => {
+        el.classList.toggle("on", el.id === id);
+      });
+      document.querySelectorAll(".flow button[data-go]").forEach((el) => {
+        el.setAttribute("aria-current", el.getAttribute("data-go") === id ? "true" : "false");
+      });
+      history.replaceState(null, "", "#" + id);
+    }
+
+    document.querySelectorAll("[data-go]").forEach((el) => {
+      el.addEventListener("click", () => show(el.getAttribute("data-go")));
+    });
+
+    document.querySelectorAll(".choice[data-role]").forEach((el) => {
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".choice[data-role]").forEach((other) => {
+          other.setAttribute("aria-checked", other === el ? "true" : "false");
+        });
+        const role = el.getAttribute("data-role");
+        if (role === "personal") {
+          whoHint.textContent = "Continues to Quick setup";
+        } else if (role === "parent") {
+          whoHint.textContent = "PIN, recovery, then pairing";
+        } else {
+          whoHint.textContent = "Permissions, then pairing";
+        }
+      });
+    });
+
+    whoNext.addEventListener("click", () => {
+      const role = selectedRole();
+      if (role === "parent") show("parent-how");
+      else if (role === "child") show("consent");
+      else whoHint.textContent = "Personal uses today’s Quick setup. No extra screens.";
+    });
+
+    document.querySelectorAll(".pill-row").forEach((row) => {
+      row.querySelectorAll(".pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          row.querySelectorAll(".pill").forEach((p) => p.setAttribute("aria-pressed", p === pill ? "true" : "false"));
+        });
+      });
+    });
+
+    themeBtn.addEventListener("click", () => {
+      const dark = phone.getAttribute("data-theme") === "dark";
+      phone.setAttribute("data-theme", dark ? "light" : "dark");
+      themeBtn.textContent = dark ? "Phone: Light" : "Phone: Dark";
+    });
+
+    const start = (location.hash || "#who").slice(1);
+    if (document.getElementById(start)) show(start);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const buttons = [...document.querySelectorAll(".flow button[data-go]")];
+      const i = buttons.findIndex((b) => b.getAttribute("aria-current") === "true");
+      const next = e.key === "ArrowDown" ? buttons[i + 1] : buttons[i - 1];
+      if (next) {
+        e.preventDefault();
+        next.focus();
+        show(next.getAttribute("data-go"));
+      }
+    });
+  </script>
+</body>
+</html>
