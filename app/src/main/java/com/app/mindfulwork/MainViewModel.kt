@@ -26,9 +26,19 @@ import com.app.mindfulwork.logic.mergeCalmDays
 import com.app.mindfulwork.logic.onboardingPresentation
 import com.app.mindfulwork.logic.stayedUnderAllLimits
 import com.app.mindfulwork.logic.visibleStreakCaption
+import com.app.mindfulwork.parental.AlwaysAllowedApps
+import com.app.mindfulwork.parental.ChildLockGate
+import com.app.mindfulwork.parental.ChildLockLogic
+import com.app.mindfulwork.parental.EmergencyCodes
+import com.app.mindfulwork.parental.LockEvaluation
+import com.app.mindfulwork.parental.ParentalAccessPolicy
 import com.app.mindfulwork.parental.ParentalMode
+import com.app.mindfulwork.parental.ParentalRules
+import com.app.mindfulwork.parental.RecoveryKind
+import com.app.mindfulwork.parental.RecoveryOutcome
 import com.app.mindfulwork.ui.parental.ParentalSetupStep
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,10 +46,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
+
 
 enum class LaunchKind { App, Dialer, Camera, SystemSettings }
 
@@ -69,7 +81,10 @@ private data class Session(
     val quickSetupOpen: Boolean = false,
     val settingsLoaded: Boolean = false,
     val parentalPanel: ParentalPanel = ParentalPanel.Hidden,
-    val parentalDraft: ParentalMode = ParentalMode.Personal
+    val parentalDraft: ParentalMode = ParentalMode.Personal,
+    val heldChildPackage: String? = null,
+    val recoveryKind: RecoveryKind = RecoveryKind.Unlock,
+    val recoveryReturn: ParentalPanel = ParentalPanel.PinGate
 )
 
 enum class ParentalPanel {
@@ -80,7 +95,13 @@ enum class ParentalPanel {
     ParentHome,
     ChildStatus,
     RecoverPin,
-    NewPin
+    NewPin,
+    LeavePersonal,
+    LeaveRecovery,
+    Rules,
+    RulesQr,
+    RulesScan,
+    EmergencyParent
 }
 
 data class UiState(
@@ -102,7 +123,9 @@ data class UiState(
     val settingsLoaded: Boolean = false,
     val parentalPanel: ParentalPanel = ParentalPanel.Hidden,
     val parentalDraft: ParentalMode = ParentalMode.Personal,
-    val parentalMode: ParentalMode = ParentalMode.Personal
+    val parentalMode: ParentalMode = ParentalMode.Personal,
+    val childLock: LockEvaluation = LockEvaluation(false, com.app.mindfulwork.parental.LockReason.None, false),
+    val recoveryKind: RecoveryKind = RecoveryKind.Unlock
 ) {
     val homeApps: List<InstalledApp>
         get() {
@@ -126,14 +149,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MindfulWorkApplication
     private val usage = MutableStateFlow(UsageSnapshot())
     private val session = MutableStateFlow(Session())
+    private val clock = MutableStateFlow(System.currentTimeMillis())
     private var dismissedPromptThisSession = false
 
     val uiState: StateFlow<UiState> = combine(
         app.settingsRepository.settings,
         app.appRepository.apps,
         usage,
-        session
-    ) { settings, appList, usageSnap, sess ->
+        session,
+        clock
+    ) { settings, appList, usageSnap, sess, nowMs ->
         val signals = signalsOf(settings)
         val onboarding = when {
             !sess.settingsLoaded -> OnboardingPresentation.Hidden
@@ -191,7 +216,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (sess.parentalPanel == ParentalPanel.Setup && stored == ParentalMode.Personal) {
                     sess.parentalDraft
                 } else stored
-            }
+            },
+            childLock = childLockOf(settings, usageSnap, appList, nowMs, sess.heldChildPackage),
+            recoveryKind = sess.recoveryKind
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
@@ -215,6 +242,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         refresh()
+        viewModelScope.launch {
+            while (isActive) {
+                delay(5_000)
+                clock.value = System.currentTimeMillis()
+            }
+        }
+        viewModelScope.launch {
+            uiState.collect { state ->
+                val rules = state.settings.parentalRules
+                val allowed = AlwaysAllowedApps.packages(app, rules.extraAllowed)
+                val overLimit = rules.limits.filter { (pkg, limit) ->
+                    limit > 0 && (state.usage.minutesByPackage[pkg] ?: 0) >= limit
+                }.keys
+                ChildLockGate.snapshot = ChildLockGate.Snapshot(
+                    childActive = state.parentalMode == ParentalMode.Child,
+                    locked = state.childLock.locked,
+                    allowedPackages = allowed,
+                    blockedPackages = rules.blocked.toSet(),
+                    overLimitPackages = overLimit,
+                    selfPackage = app.packageName
+                )
+            }
+        }
     }
 
     fun refresh() {
@@ -338,6 +388,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun launch(target: InstalledApp) {
+        if (blockChildLaunch(target.packageName)) return
         if (blockForLimit(target.packageName, target.label, LaunchKind.App, target.id)) return
         app.appRepository.launch(target)
     }
@@ -502,11 +553,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshCalmDays(usage.value, app.settingsRepository.settings.first())
     }
 
-    fun resetAll() = viewModelScope.launch {
-        app.parentalRepository.wipe()
-        app.settingsRepository.resetAll()
-        session.update { it.copy(parentalPanel = ParentalPanel.Hidden, parentalDraft = ParentalMode.Personal) }
-        refresh()
+    fun resetAll(pin: String? = null): Boolean {
+        val settings = uiState.value.settings
+        val parentalOn = settings.parentalOn
+        val pinMatches = !pin.isNullOrBlank() && app.parentalRepository.verifyPin(pin)
+        return when (ParentalAccessPolicy.resetDecision(parentalOn, pinMatches)) {
+            ParentalAccessPolicy.ResetDecision.Blocked -> false
+            ParentalAccessPolicy.ResetDecision.AllowIncludingParental -> {
+                viewModelScope.launch {
+                    if (parentalOn) app.parentalRepository.wipe()
+                    app.settingsRepository.resetAll()
+                    session.update {
+                        it.copy(parentalPanel = ParentalPanel.Hidden, parentalDraft = ParentalMode.Personal)
+                    }
+                    refresh()
+                }
+                true
+            }
+        }
+    }
+
+    fun hasParentalCredentials(): Boolean =
+        app.parentalRepository.hasPin() || app.parentalRepository.hasRecovery()
+
+    fun openLeavePersonal() {
+        session.update { it.copy(parentalPanel = ParentalPanel.LeavePersonal) }
+    }
+
+    fun openLeaveRecovery() {
+        session.update { it.copy(parentalPanel = ParentalPanel.LeaveRecovery) }
+    }
+
+    fun confirmLeavePersonal(pin: String?, recovery: String?): Boolean {
+        if (!app.parentalRepository.canLeaveToPersonal(pin, recovery)) return false
+        viewModelScope.launch {
+            app.parentalRepository.leaveToPersonal(pin, recovery)
+            session.update { it.copy(parentalPanel = ParentalPanel.Hidden, parentalDraft = ParentalMode.Personal) }
+        }
+        return true
+    }
+
+    fun openRules() {
+        session.update { it.copy(parentalPanel = ParentalPanel.Rules) }
+    }
+
+    fun openRulesQr() {
+        session.update { it.copy(parentalPanel = ParentalPanel.RulesQr) }
+    }
+
+    fun openRulesScan() {
+        session.update { it.copy(parentalPanel = ParentalPanel.RulesScan) }
+    }
+
+    fun openEmergencyParent() {
+        session.update { it.copy(parentalPanel = ParentalPanel.EmergencyParent) }
+    }
+
+    fun saveRules(rules: ParentalRules) = viewModelScope.launch {
+        app.parentalRepository.saveRules(rules)
+    }
+
+    suspend fun rulesQr(): String = app.parentalRepository.rulesQr()
+
+    suspend fun applyRulesQr(raw: String): Result<Unit> {
+        val result = app.parentalRepository.applyRulesQr(raw)
+        if (result.isSuccess) {
+            session.update { it.copy(parentalPanel = ParentalPanel.ChildStatus) }
+        }
+        return result
+    }
+
+    fun emergencyCode(durationMin: Int): String = app.parentalRepository.emergencyCode(durationMin)
+
+    suspend fun redeemEmergency(code: String): Result<Int> {
+        val result = app.parentalRepository.redeemEmergencyCode(code)
+        if (result.isSuccess) {
+            session.update { it.copy(heldChildPackage = null) }
+        }
+        return result
+    }
+
+    fun backToParentOrChildHome() {
+        val mode = ParentalMode.fromStored(uiState.value.settings.parentalMode)
+        session.update {
+            it.copy(
+                parentalPanel = when (mode) {
+                    ParentalMode.Parent -> ParentalPanel.ParentHome
+                    ParentalMode.Child -> ParentalPanel.ChildStatus
+                    ParentalMode.Personal -> ParentalPanel.Hidden
+                }
+            )
+        }
     }
 
     fun openParentalControl() {
@@ -599,7 +736,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openRecoverPin() {
-        session.update { it.copy(parentalPanel = ParentalPanel.RecoverPin) }
+        session.update {
+            it.copy(
+                parentalPanel = ParentalPanel.RecoverPin,
+                recoveryKind = RecoveryKind.Unlock,
+                recoveryReturn = ParentalPanel.ParentHome
+            )
+        }
+    }
+
+    fun openForgotPin() {
+        session.update {
+            it.copy(
+                parentalPanel = ParentalPanel.RecoverPin,
+                recoveryKind = RecoveryKind.Unlock,
+                recoveryReturn = ParentalPanel.PinGate
+            )
+        }
+    }
+
+    fun openNewParent() {
+        session.update {
+            it.copy(
+                parentalPanel = ParentalPanel.RecoverPin,
+                recoveryKind = RecoveryKind.NewParent,
+                recoveryReturn = ParentalPanel.ChildStatus
+            )
+        }
+    }
+
+    fun backFromRecovery() {
+        session.update { it.copy(parentalPanel = it.recoveryReturn) }
     }
 
     fun finishParentalSetup() {
@@ -623,15 +790,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun submitRecoveryAndContinue(code: String): Boolean {
         if (!app.parentalRepository.verifyRecovery(code)) return false
         val mode = ParentalMode.fromStored(uiState.value.settings.parentalMode)
-        if (mode == ParentalMode.Child) {
-            viewModelScope.launch {
+        when (ParentalAccessPolicy.recoveryOutcome(mode, session.value.recoveryKind)) {
+            RecoveryOutcome.NewPin -> session.update { it.copy(parentalPanel = ParentalPanel.NewPin) }
+            RecoveryOutcome.UnlockChild -> session.update { it.copy(parentalPanel = ParentalPanel.ChildStatus) }
+            RecoveryOutcome.RePairChild -> viewModelScope.launch {
                 app.parentalRepository.repairWipeSecret()
                 session.update { it.copy(parentalPanel = ParentalPanel.Setup) }
             }
-        } else {
-            session.update { it.copy(parentalPanel = ParentalPanel.NewPin) }
         }
         return true
+    }
+
+    fun openAccessibilitySettings() {
+        val intent = com.app.mindfulwork.parental.ParentalSystemScreens.accessibility()
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        app.startActivity(intent)
     }
 
     fun openUsageAccess() {
@@ -709,6 +882,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val label = uiState.value.apps.firstOrNull { it.packageName == packageName }?.label ?: fallbackLabel
+        if (kind == LaunchKind.SystemSettings && blockChildLaunch(packageName)) return
         if (blockForLimit(packageName, label, kind, null)) return
         opener()
     }
@@ -737,6 +911,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         return true
+    }
+
+    private fun blockChildLaunch(packageName: String): Boolean {
+        val state = uiState.value
+        if (state.parentalMode != ParentalMode.Child) return false
+        if (AlwaysAllowedApps.isAllowed(app, packageName, state.settings.parentalRules.extraAllowed)) return false
+        val rules = state.settings.parentalRules
+        val used = state.usage.minutesByPackage[packageName] ?: 0
+        val limit = rules.limits[packageName]
+        val blocked = state.childLock.locked ||
+            packageName in rules.blocked ||
+            (limit != null && limit > 0 && used >= limit)
+        if (blocked) {
+            session.update { it.copy(heldChildPackage = packageName) }
+        }
+        return blocked
+    }
+
+    private fun childLockOf(
+        settings: AppSettings,
+        usageSnap: UsageSnapshot,
+        apps: List<InstalledApp>,
+        nowMs: Long,
+        heldPackage: String?
+    ): LockEvaluation {
+        if (ParentalMode.fromStored(settings.parentalMode) != ParentalMode.Child) {
+            return LockEvaluation(false, com.app.mindfulwork.parental.LockReason.None, false)
+        }
+        val offsetMin = ZoneId.systemDefault().rules.getOffset(java.time.Instant.ofEpochMilli(nowMs)).totalSeconds / 60
+        val labels = apps.associate { it.packageName to it.label }
+        return ChildLockLogic.evaluate(
+            nowMinutes = ChildLockLogic.minutesOfDay(nowMs, offsetMin),
+            rules = settings.parentalRules,
+            todayMinutesByPackage = usageSnap.minutesByPackage,
+            foregroundPackage = heldPackage,
+            emergencyUntilEpochMs = settings.parentalEmergencyUntil,
+            nowEpochMs = nowMs,
+            alwaysAllowed = { pkg -> AlwaysAllowedApps.isAllowed(app, pkg, settings.parentalRules.extraAllowed) },
+            appLabel = { pkg -> labels[pkg] ?: pkg.substringAfterLast('.') }
+        )
     }
 
     private fun signalsOf(settings: AppSettings) = OnboardingSignals(

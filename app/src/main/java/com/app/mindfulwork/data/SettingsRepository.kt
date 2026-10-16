@@ -211,9 +211,25 @@ class SettingsRepository(
                 parentalRecoveryShown = false,
                 parentalPaired = false,
                 parentalDeviceId = "",
-                parentalPeerId = ""
+                parentalPeerId = "",
+                parentalRulesJson = "",
+                parentalEmergencyUntil = 0L,
+                parentalCodeFails = 0,
+                parentalCodeLockUntil = 0L
             )
         }
+    }
+
+    suspend fun setParentalRulesJson(json: String) {
+        updateSettings { it.copy(parentalRulesJson = json) }
+    }
+
+    suspend fun setParentalEmergencyUntil(value: Long) {
+        updateSettings { it.copy(parentalEmergencyUntil = value) }
+    }
+
+    suspend fun setParentalCodeTries(fails: Int, lockUntil: Long) {
+        updateSettings { it.copy(parentalCodeFails = fails, parentalCodeLockUntil = lockUntil) }
     }
 
     suspend fun settingsDeviceId(): String =
@@ -378,7 +394,11 @@ class SettingsRepository(
             parentalRecoveryShown = row.parentalRecoveryShown,
             parentalPaired = row.parentalPaired,
             parentalDeviceId = row.parentalDeviceId,
-            parentalPeerId = row.parentalPeerId
+            parentalPeerId = row.parentalPeerId,
+            parentalRulesJson = row.parentalRulesJson,
+            parentalEmergencyUntil = row.parentalEmergencyUntil,
+            parentalCodeFails = row.parentalCodeFails,
+            parentalCodeLockUntil = row.parentalCodeLockUntil
         )
     }
 

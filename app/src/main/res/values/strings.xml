@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MindfulWork</string>
+    <string name="parental_accessibility_description">MindfulWork uses Accessibility only in Child mode, to return Home when a blocked app opens. Nothing is sent off this phone.</string>
 </resources>

@@ -54,6 +54,7 @@ import com.app.mindfulwork.data.ThemeMode
 import com.app.mindfulwork.data.QuickApps
 import com.app.mindfulwork.data.ResolvedQuickSlot
 import com.app.mindfulwork.launcher.HomeRole
+import com.app.mindfulwork.parental.ParentalSystemScreens
 import com.app.mindfulwork.logic.OnboardingPresentation
 import com.app.mindfulwork.ui.apps.AllAppsScreen
 import com.app.mindfulwork.ui.apps.EditAppListScreen
@@ -65,11 +66,17 @@ import com.app.mindfulwork.ui.motion.isReducedMotion
 import com.app.mindfulwork.parental.ParentalMode
 import com.app.mindfulwork.parental.PinHasher
 import com.app.mindfulwork.ui.onboarding.OnboardingScreen
+import com.app.mindfulwork.ui.parental.ChildLockHost
 import com.app.mindfulwork.ui.parental.ChildStatusScreen
 import com.app.mindfulwork.ui.parental.ParentControlScreen
+import com.app.mindfulwork.ui.parental.ParentEmergencyScreen
 import com.app.mindfulwork.ui.parental.ParentalPinScreen
+import com.app.mindfulwork.ui.parental.ParentalScaffold
 import com.app.mindfulwork.ui.parental.ParentalSetupFlow
 import com.app.mindfulwork.ui.parental.RecoverPinScreen
+import com.app.mindfulwork.ui.parental.RulesEditorScreen
+import com.app.mindfulwork.ui.parental.RulesQrScreen
+import com.app.mindfulwork.ui.parental.RulesScanScreen
 import com.app.mindfulwork.ui.parental.WhoIsThisPhoneScreen
 import com.app.mindfulwork.ui.pause.BreathingPauseScreen
 import com.app.mindfulwork.ui.settings.QuickAppsScreen
@@ -79,6 +86,7 @@ import com.app.mindfulwork.ui.theme.LocalGeistColors
 import com.app.mindfulwork.ui.theme.LocalMonochrome
 import com.app.mindfulwork.ui.theme.MindfulWorkTheme
 import com.app.mindfulwork.ui.theme.ThemeCrossfade
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -124,6 +132,20 @@ class MainActivity : ComponentActivity() {
                                         limitMinutes = prompt.limitMinutes,
                                         onOpenAnyway = viewModel::openAnyway,
                                         onClose = viewModel::closeBreathing
+                                    )
+                                }
+                                if (state.parentalMode == ParentalMode.Child &&
+                                    state.parentalPanel == ParentalPanel.Hidden
+                                ) {
+                                    ChildLockHost(
+                                        evaluation = state.childLock,
+                                        triesLeft = com.app.mindfulwork.parental.EmergencyCodes.triesLeft(
+                                            state.settings.parentalCodeFails
+                                        ),
+                                        onCall = viewModel::launchDialer,
+                                        onPhone = viewModel::launchDialer,
+                                        onCamera = viewModel::launchCamera,
+                                        onRedeem = viewModel::redeemEmergency
                                     )
                                 }
                                 ParentalOverlay(viewModel = viewModel, state = state)
@@ -334,7 +356,7 @@ private fun MindfulWorkNav(
                     viewModel.clearUsageHighlight()
                     openTab("stats")
                 },
-                onReset = viewModel::resetAll,
+                onReset = { pin -> viewModel.resetAll(pin) },
                 onQuickSetup = viewModel::startQuickSetup,
                 parentalSubtitle = parentalSubtitle(state),
                 onParentalControl = viewModel::openParentalControl
@@ -439,6 +461,7 @@ private fun parentalSubtitle(state: UiState): String {
 private fun ParentalOverlay(viewModel: MainViewModel, state: UiState) {
     if (state.parentalPanel == ParentalPanel.Hidden) return
     val colors = LocalGeistColors.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pin by remember(state.parentalPanel) { mutableStateOf("") }
     var pinError by remember(state.parentalPanel) { mutableStateOf<String?>(null) }
@@ -481,7 +504,9 @@ private fun ParentalOverlay(viewModel: MainViewModel, state: UiState) {
                     }
                 },
                 onBackspace = { if (pin.isNotEmpty()) pin = pin.dropLast(1) },
-                onBack = viewModel::closeParentalPanel
+                onBack = viewModel::closeParentalPanel,
+                extraLabel = "Forgot PIN",
+                onExtra = viewModel::openForgotPin
             )
             ParentalPanel.Setup -> ParentalSetupFlow(
                 mode = state.parentalMode,
@@ -495,20 +520,109 @@ private fun ParentalOverlay(viewModel: MainViewModel, state: UiState) {
                 onScannedAck = viewModel::applyPairAck,
                 onChildPaired = viewModel::markChildPaired,
                 onFinished = viewModel::finishParentalSetup,
-                onCancel = viewModel::closeParentalPanel
+                onCancel = viewModel::closeParentalPanel,
+                onOpenConsentScreens = {
+                    val host = context as android.app.Activity
+                    val home = HomeRole.requestIntent(host)
+                    host.startActivities(ParentalSystemScreens.consentStack(home))
+                }
             )
             ParentalPanel.ParentHome -> ParentControlScreen(
                 paired = state.settings.parentalPaired,
                 peerId = state.settings.parentalPeerId,
                 onBack = viewModel::closeParentalPanel,
                 onPairing = { viewModel.sessionSetup() },
-                onRecoverPin = viewModel::openRecoverPin
+                onRecoverPin = viewModel::openRecoverPin,
+                onRules = viewModel::openRules,
+                onEmergency = viewModel::openEmergencyParent,
+                onMakePersonal = viewModel::openLeavePersonal
             )
             ParentalPanel.ChildStatus -> ChildStatusScreen(
                 paired = state.settings.parentalPaired,
                 onBack = viewModel::closeParentalPanel,
                 onPairing = { viewModel.sessionSetup() },
-                onNewParent = viewModel::openRecoverPin
+                onNewParent = viewModel::openNewParent,
+                onScanRules = viewModel::openRulesScan,
+                onMakePersonal = viewModel::openLeavePersonal
+            )
+            ParentalPanel.LeavePersonal -> {
+                if (viewModel.hasParentalCredentials()) {
+                    ParentalPinScreen(
+                        title = "Make this phone personal again",
+                        lede = "Enter the parent PIN. This turns off parental control on this phone.",
+                        value = pin,
+                        error = pinError,
+                        onDigit = { ch ->
+                            if (pin.length < PinHasher.PIN_LENGTH) {
+                                val next = pin + ch
+                                pin = next
+                                pinError = null
+                                if (next.length == PinHasher.PIN_LENGTH) {
+                                    if (viewModel.confirmLeavePersonal(next, null)) {
+                                        pin = ""
+                                    } else {
+                                        pinError = "Wrong PIN"
+                                        pin = ""
+                                    }
+                                }
+                            }
+                        },
+                        onBackspace = { if (pin.isNotEmpty()) pin = pin.dropLast(1) },
+                        onBack = viewModel::backToParentOrChildHome,
+                        extraLabel = "Use recovery code",
+                        onExtra = viewModel::openLeaveRecovery
+                    )
+                } else {
+                    ParentalScaffold(
+                        kicker = "This phone",
+                        title = "Make this phone personal again",
+                        lede = "Setup is not finished, so no PIN is stored yet.",
+                        backLabel = "Back",
+                        onBack = viewModel::backToParentOrChildHome,
+                        nextLabel = "Turn off",
+                        onNext = { viewModel.confirmLeavePersonal(null, null) }
+                    ) {}
+                }
+            }
+            ParentalPanel.LeaveRecovery -> RecoverPinScreen(
+                error = recoverError,
+                onSubmit = { code ->
+                    if (viewModel.confirmLeavePersonal(null, code)) recoverError = null
+                    else recoverError = "That code does not match."
+                },
+                onBack = viewModel::openLeavePersonal,
+                followUp = "This turns off parental control on this phone."
+            )
+            ParentalPanel.Rules -> RulesEditorScreen(
+                rules = state.settings.parentalRules,
+                apps = state.apps,
+                paired = state.settings.parentalPaired,
+                onChange = viewModel::saveRules,
+                onShowQr = viewModel::openRulesQr,
+                onBack = viewModel::backToParentOrChildHome
+            )
+            ParentalPanel.RulesQr -> RulesQrScreen(
+                loadPayload = viewModel::rulesQr,
+                onBack = viewModel::openRules
+            )
+            ParentalPanel.RulesScan -> {
+                var scanError by remember { mutableStateOf<String?>(null) }
+                RulesScanScreen(
+                    error = scanError,
+                    onBack = viewModel::backToParentOrChildHome,
+                    onCode = { raw ->
+                        scope.launch {
+                            viewModel.applyRulesQr(raw).fold(
+                                onSuccess = { scanError = null },
+                                onFailure = { scanError = it.message }
+                            )
+                        }
+                    }
+                )
+            }
+            ParentalPanel.EmergencyParent -> ParentEmergencyScreen(
+                loadCode = viewModel::emergencyCode,
+                onBack = viewModel::backToParentOrChildHome
             )
             ParentalPanel.RecoverPin -> RecoverPinScreen(
                 error = recoverError,
@@ -516,7 +630,7 @@ private fun ParentalOverlay(viewModel: MainViewModel, state: UiState) {
                     if (viewModel.submitRecoveryAndContinue(code)) recoverError = null
                     else recoverError = "That code does not match."
                 },
-                onBack = viewModel::closeParentalPanel
+                onBack = viewModel::backFromRecovery
             )
             ParentalPanel.NewPin -> ParentalPinScreen(
                 title = "Create a PIN",

@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +36,9 @@ fun ParentalPinScreen(
     error: String?,
     onDigit: (Char) -> Unit,
     onBackspace: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    extraLabel: String? = null,
+    onExtra: (() -> Unit)? = null
 ) {
     val colors = LocalGeistColors.current
     Column(
@@ -44,6 +48,11 @@ fun ParentalPinScreen(
             .navigationBarsPadding()
             .padding(horizontal = 28.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
         Spacer(Modifier.height(28.dp))
         Text(
             text = "PARENT PIN",
@@ -60,7 +69,8 @@ fun ParentalPinScreen(
             fontFamily = GeistSans,
             fontWeight = FontWeight.SemiBold,
             fontSize = 28.sp,
-            letterSpacing = (-0.6).sp
+            letterSpacing = (-0.6).sp,
+            lineHeight = 34.sp
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -68,18 +78,19 @@ fun ParentalPinScreen(
             color = colors.textSecondary,
             fontFamily = GeistSans,
             fontSize = 15.sp,
-            lineHeight = 21.sp
+            lineHeight = 22.sp
         )
         Spacer(Modifier.height(28.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             repeat(PinHasher.PIN_LENGTH) { index ->
                 val filled = index < value.length
                 Box(
                     modifier = Modifier
-                        .size(width = 44.dp, height = 52.dp)
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
                         .border(
                             1.dp,
                             if (filled) colors.textPrimary else colors.border,
@@ -104,10 +115,22 @@ fun ParentalPinScreen(
                 text = error,
                 color = colors.error,
                 fontFamily = GeistSans,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 18.sp
             )
         }
-        Spacer(Modifier.weight(1f))
+        }
+        if (extraLabel != null && onExtra != null) {
+            Text(
+                text = extraLabel,
+                color = colors.textMuted,
+                fontFamily = GeistSans,
+                fontSize = 16.sp,
+                modifier = Modifier
+                    .clickable(onClick = onExtra)
+                    .padding(vertical = 8.dp)
+            )
+        }
         Text(
             text = "Back",
             color = colors.textMuted,
@@ -127,7 +150,7 @@ fun ParentalPinScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp)
+                            .heightIn(min = 56.dp)
                             .clickable(enabled = key.isNotEmpty()) {
                                 when (key) {
                                     "⌫" -> onBackspace()

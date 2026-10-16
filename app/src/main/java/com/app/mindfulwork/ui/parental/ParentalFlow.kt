@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.app.mindfulwork.parental.ParentalMode
+import com.app.mindfulwork.parental.ParentalSystemScreens
 import com.app.mindfulwork.parental.PinHasher
 import com.app.mindfulwork.parental.QrBitmaps
 import com.app.mindfulwork.ui.theme.GeistSans
@@ -70,9 +72,10 @@ fun ParentalSetupFlow(
     onScannedAck: suspend (String) -> Result<Unit>,
     onChildPaired: suspend () -> Unit,
     onFinished: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onOpenConsentScreens: () -> Unit = {}
 ) {
-    var step by remember { mutableStateOf(initialStep) }
+    var step by rememberSaveable { mutableStateOf(initialStep) }
     var pin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
@@ -195,10 +198,14 @@ fun ParentalSetupFlow(
             backLabel = "Not now",
             onBack = onCancel,
             nextLabel = "Allow",
-            onNext = { step = ParentalSetupStep.PairScan }
+            onNext = {
+                onOpenConsentScreens()
+                step = ParentalSetupStep.PairScan
+            }
         ) {
             ConsentLine("Default Home", "So Home opens MindfulWork.")
             ConsentLine("Usage access", "To count time per app.")
+            ConsentLine("Accessibility", "To return Home when a blocked app opens. Parental control only.")
             ConsentLine("Camera", "To scan the parent’s QR. Offline.")
         }
 
@@ -280,9 +287,9 @@ fun ParentalSetupFlow(
 private fun ConsentLine(title: String, subtitle: String) {
     val colors = LocalGeistColors.current
     Column(Modifier.padding(vertical = 14.dp)) {
-        Text(title, color = colors.textPrimary, fontFamily = GeistSans, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+        Text(title, color = colors.textPrimary, fontFamily = GeistSans, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp)
         Spacer(Modifier.height(2.dp))
-        Text(subtitle, color = colors.textMuted, fontFamily = GeistSans, fontSize = 13.sp)
+        Text(subtitle, color = colors.textMuted, fontFamily = GeistSans, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 
@@ -310,8 +317,10 @@ private fun RecoveryScreen(code: String, onWroteDown: () -> Unit, onBack: () -> 
                 fontFamily = GeistSans,
                 fontWeight = FontWeight.Medium,
                 fontSize = 18.sp,
-                letterSpacing = 1.6.sp,
-                maxLines = 1
+                letterSpacing = 1.sp,
+                lineHeight = 26.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -322,7 +331,7 @@ private fun RecoveryScreen(code: String, onWroteDown: () -> Unit, onBack: () -> 
             fontSize = 15.sp,
             lineHeight = 21.sp
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(28.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -437,27 +446,22 @@ private fun ScanScreen(
         backLabel = "Back",
         onBack = onBack
     ) {
-        Box(
-            modifier = Modifier
-                .size(240.dp)
-                .align(Alignment.CenterHorizontally)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.surface)
-        ) {
-            if (granted) {
+        if (granted) {
+            Box(
+                modifier = Modifier
+                    .size(240.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.surface)
+            ) {
                 QrScanPreview(onCode = onCode, modifier = Modifier.fillMaxSize())
-            } else {
-                Text(
-                    text = "Camera is needed to scan.",
-                    color = colors.textMuted,
-                    fontFamily = GeistSans,
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(16.dp),
-                    textAlign = TextAlign.Center
-                )
             }
+        } else {
+            CameraDeniedHint(
+                onOpenSettings = {
+                    context.startActivity(ParentalSystemScreens.cameraAppSettings(context.packageName))
+                }
+            )
         }
         if (!error.isNullOrBlank()) {
             Spacer(Modifier.height(12.dp))

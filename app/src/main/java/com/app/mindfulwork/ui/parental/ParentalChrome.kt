@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.mindfulwork.ui.theme.GeistSans
@@ -36,7 +37,7 @@ fun ParentalScaffold(
     nextLabel: String? = null,
     onNext: (() -> Unit)? = null,
     nextEnabled: Boolean = true,
-    scroll: Boolean = false,
+    scroll: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalGeistColors.current
@@ -63,7 +64,8 @@ fun ParentalScaffold(
             fontFamily = GeistSans,
             fontWeight = FontWeight.SemiBold,
             fontSize = 28.sp,
-            letterSpacing = (-0.6).sp
+            letterSpacing = (-0.6).sp,
+            lineHeight = 34.sp
         )
         if (lede.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
@@ -72,7 +74,7 @@ fun ParentalScaffold(
                 color = colors.textSecondary,
                 fontFamily = GeistSans,
                 fontSize = 15.sp,
-                lineHeight = 21.sp
+                lineHeight = 22.sp
             )
         }
         Spacer(Modifier.height(20.dp))
@@ -91,7 +93,7 @@ fun ParentalScaffold(
                 .fillMaxWidth()
                 .padding(top = 12.dp, bottom = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             if (onBack != null && backLabel != null) {
                 Text(
@@ -99,16 +101,18 @@ fun ParentalScaffold(
                     color = colors.textMuted,
                     fontFamily = GeistSans,
                     fontSize = 16.sp,
+                    lineHeight = 22.sp,
                     modifier = Modifier
+                        .weight(1f)
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                             onClick = onBack
                         )
-                        .padding(vertical = 12.dp)
+                        .padding(end = 12.dp, top = 12.dp, bottom = 12.dp)
                 )
             } else {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.weight(1f))
             }
             if (onNext != null && nextLabel != null) {
                 Text(
@@ -117,16 +121,49 @@ fun ParentalScaffold(
                     fontFamily = GeistSans,
                     fontWeight = FontWeight.Medium,
                     fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    textAlign = TextAlign.End,
                     modifier = Modifier
+                        .weight(1f)
                         .clickable(
                             enabled = nextEnabled,
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                             onClick = onNext
                         )
-                        .padding(vertical = 12.dp)
+                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
                 )
             }
         }
+    }
+}
+
+@Composable
+fun CameraDeniedHint(onOpenSettings: () -> Unit) {
+    val colors = LocalGeistColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Camera is needed to scan.",
+            color = colors.textMuted,
+            fontFamily = GeistSans,
+            fontSize = 13.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Open settings",
+            color = colors.textPrimary,
+            fontFamily = GeistSans,
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            modifier = Modifier
+                .clickable(onClick = onOpenSettings)
+                .padding(vertical = 12.dp)
+        )
     }
 }

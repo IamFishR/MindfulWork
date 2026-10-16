@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +30,10 @@ fun ParentControlScreen(
     peerId: String,
     onBack: () -> Unit,
     onPairing: () -> Unit,
-    onRecoverPin: () -> Unit
+    onRecoverPin: () -> Unit,
+    onRules: () -> Unit,
+    onEmergency: () -> Unit,
+    onMakePersonal: () -> Unit
 ) {
     val colors = LocalGeistColors.current
     Column(
@@ -60,16 +64,18 @@ fun ParentControlScreen(
             SectionLabel("Control")
             SettingsRow(
                 title = "Rules",
-                subtitle = "Next",
+                subtitle = "Limits, bedtime, always-allowed",
+                onClick = onRules,
                 trailing = {
-                    Text("Soon", color = colors.textMuted, fontFamily = GeistSans, fontSize = 16.sp)
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
                 }
             )
             SettingsRow(
                 title = "Emergency code",
-                subtitle = "Next",
+                subtitle = "Read it on a call",
+                onClick = onEmergency,
                 trailing = {
-                    Text("Soon", color = colors.textMuted, fontFamily = GeistSans, fontSize = 16.sp)
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
                 }
             )
             SettingsRow(
@@ -94,7 +100,14 @@ fun ParentControlScreen(
                 color = colors.textMuted,
                 fontFamily = GeistSans,
                 fontSize = 13.sp,
-                modifier = Modifier.height(20.dp)
+                modifier = Modifier.padding(horizontal = 24.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            Hairline()
+            SettingsRow(
+                title = "Make this phone personal again",
+                subtitle = "Needs the parent PIN or recovery code",
+                onClick = onMakePersonal
             )
         }
     }
@@ -105,7 +118,9 @@ fun ChildStatusScreen(
     paired: Boolean,
     onBack: () -> Unit,
     onPairing: () -> Unit,
-    onNewParent: () -> Unit
+    onNewParent: () -> Unit,
+    onScanRules: () -> Unit,
+    onMakePersonal: () -> Unit
 ) {
     val colors = LocalGeistColors.current
     Column(
@@ -137,6 +152,20 @@ fun ChildStatusScreen(
             trailing = {
                 Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
             }
+        )
+        SettingsRow(
+            title = "Scan rules",
+            subtitle = "QR from the parent phone",
+            onClick = onScanRules,
+            trailing = {
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
+            }
+        )
+        Hairline()
+        SettingsRow(
+            title = "Make this phone personal again",
+            subtitle = "Needs the parent PIN or recovery code",
+            onClick = onMakePersonal
         )
     }
 }

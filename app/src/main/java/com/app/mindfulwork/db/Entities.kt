@@ -25,7 +25,11 @@ data class SettingsEntity(
     val parentalRecoveryShown: Boolean = false,
     val parentalPaired: Boolean = false,
     val parentalDeviceId: String = "",
-    val parentalPeerId: String = ""
+    val parentalPeerId: String = "",
+    val parentalRulesJson: String = "",
+    val parentalEmergencyUntil: Long = 0L,
+    val parentalCodeFails: Int = 0,
+    val parentalCodeLockUntil: Long = 0L
 )
 
 @Entity(tableName = "home_apps")

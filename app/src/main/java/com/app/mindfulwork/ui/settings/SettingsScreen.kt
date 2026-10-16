@@ -15,10 +15,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,7 +67,7 @@ fun SettingsScreen(
     onThemeMode: (ThemeMode) -> Unit,
     onOpenHome: () -> Unit,
     onOpenStats: () -> Unit,
-    onReset: () -> Unit,
+    onReset: (String?) -> Boolean,
     onQuickSetup: () -> Unit = {},
     parentalSubtitle: String = "Off. This phone is for you.",
     onParentalControl: () -> Unit = {}
@@ -72,6 +76,8 @@ fun SettingsScreen(
     var showReset by remember { mutableStateOf(false) }
     var showLimit by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
+    var resetPin by remember { mutableStateOf("") }
+    var resetError by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -273,18 +279,62 @@ fun SettingsScreen(
     }
 
     if (showReset) {
+        val parentalOn = settings.parentalOn
         AlertDialog(
-            onDismissRequest = { showReset = false },
+            onDismissRequest = {
+                showReset = false
+                resetPin = ""
+                resetError = null
+            },
             title = { Text("Reset all settings?", fontFamily = GeistSans) },
-            text = { Text("Home apps, limits, and appearance return to defaults.", fontFamily = GeistSans) },
+            text = {
+                Column {
+                    Text(
+                        text = if (parentalOn) {
+                            "Home apps, limits, appearance, and parental control return to defaults. Enter the parent PIN. Without it, Reset cannot change parental data."
+                        } else {
+                            "Home apps, limits, and appearance return to defaults."
+                        },
+                        fontFamily = GeistSans
+                    )
+                    if (parentalOn) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = resetPin,
+                            onValueChange = {
+                                resetPin = it.filter(Char::isDigit).take(6)
+                                resetError = null
+                            },
+                            label = { Text("Parent PIN", fontFamily = GeistSans) },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true
+                        )
+                        if (!resetError.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(resetError!!, color = colors.error, fontFamily = GeistSans, fontSize = 13.sp)
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    onReset()
-                    showReset = false
+                    val ok = onReset(if (parentalOn) resetPin else null)
+                    if (ok) {
+                        showReset = false
+                        resetPin = ""
+                        resetError = null
+                    } else {
+                        resetError = "Wrong PIN. Parental control was not changed."
+                    }
                 }) { Text("Reset", fontFamily = GeistSans) }
             },
             dismissButton = {
-                TextButton(onClick = { showReset = false }) { Text("Cancel", fontFamily = GeistSans) }
+                TextButton(onClick = {
+                    showReset = false
+                    resetPin = ""
+                    resetError = null
+                }) { Text("Cancel", fontFamily = GeistSans) }
             }
         )
     }

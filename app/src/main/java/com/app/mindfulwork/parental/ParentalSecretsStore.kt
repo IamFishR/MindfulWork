@@ -52,11 +52,14 @@ data class StoredSecrets(
     val recoveryPlain: String? = null,
     val sharedSecret: ByteArray? = null,
     val peerPublicKey: ByteArray? = null,
-    val lastTotpStep: Long = -1L
+    val lastTotpStep: Long = -1L,
+    val usedEmergency: String = ""
 ) {
     val hasPin: Boolean get() = pinSalt != null && pinHash != null
     val hasRecovery: Boolean get() = recoverySalt != null && recoveryHash != null
     val hasSecret: Boolean get() = sharedSecret != null && sharedSecret.size == PairingMessages.SECRET_BYTES
+    val usedEmergencyKeys: Set<String>
+        get() = usedEmergency.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     fun pinRecord(): PinRecord? {
         val salt = pinSalt ?: return null
@@ -79,6 +82,7 @@ data class StoredSecrets(
         put("sharedSecret", sharedSecret?.let(PairingMessages::b64) ?: "")
         put("peerPublicKey", peerPublicKey?.let(PairingMessages::b64) ?: "")
         put("lastTotpStep", lastTotpStep)
+        put("usedEmergency", usedEmergency)
     }
 
     companion object {
@@ -90,7 +94,8 @@ data class StoredSecrets(
             recoveryPlain = json.optString("recoveryPlain").ifBlank { null },
             sharedSecret = json.optString("sharedSecret").emptyToNull()?.let(PairingMessages::unb64),
             peerPublicKey = json.optString("peerPublicKey").emptyToNull()?.let(PairingMessages::unb64),
-            lastTotpStep = json.optLong("lastTotpStep", -1L)
+            lastTotpStep = json.optLong("lastTotpStep", -1L),
+            usedEmergency = json.optString("usedEmergency")
         )
 
         private fun String.emptyToNull(): String? = ifBlank { null }

@@ -2,6 +2,7 @@ package com.app.mindfulwork.parental
 
 import android.content.Context
 import com.app.mindfulwork.data.SettingsRepository
+import kotlinx.coroutines.flow.first
 
 class ParentalRepository(
     context: Context,
@@ -62,8 +63,16 @@ class ParentalRepository(
         val stored = secrets.read() ?: StoredSecrets()
         val pin = stored.pinRecord() ?: error("PIN required before pairing")
         val recovery = stored.recoveryRecord() ?: error("Recovery required before pairing")
-        val secret = stored.sharedSecret ?: PairingMessages.newSecret().also { fresh ->
-            secrets.update { it.copy(sharedSecret = fresh) }
+        val alreadyPaired = settings.settings.first().parentalPaired
+        val secret = PairingMessages.secretForOffer(stored.sharedSecret, alreadyPaired)
+        if (alreadyPaired || stored.sharedSecret?.contentEquals(secret) != true) {
+            secrets.update {
+                it.copy(sharedSecret = secret, peerPublicKey = null, usedEmergency = "")
+            }
+        }
+        if (alreadyPaired) {
+            settings.setParentalPaired(false)
+            settings.setParentalPeerId("")
         }
         val parentId = settings.requireDeviceId()
         val offer = PairOffer(
@@ -146,5 +155,78 @@ class ParentalRepository(
     suspend fun wipe() {
         secrets.wipe()
         settings.clearParental()
+    }
+
+    fun hasRecovery(): Boolean = secrets.read()?.hasRecovery == true
+
+    fun canLeaveToPersonal(pin: String?, recovery: String?): Boolean {
+        val stored = secrets.read()
+        return ParentalAccessPolicy.canLeaveToPersonal(
+            hasPin = stored?.hasPin == true,
+            hasRecovery = stored?.hasRecovery == true,
+            pinMatches = !pin.isNullOrBlank() && verifyPin(pin),
+            recoveryMatches = !recovery.isNullOrBlank() && verifyRecovery(recovery)
+        )
+    }
+
+    suspend fun leaveToPersonal(pin: String?, recovery: String?): Boolean {
+        if (!canLeaveToPersonal(pin, recovery)) return false
+        wipe()
+        return true
+    }
+
+    suspend fun saveRules(rules: ParentalRules) {
+        settings.setParentalRulesJson(rules.toJson())
+    }
+
+    suspend fun rulesQr(): String {
+        val secret = secrets.read()?.sharedSecret ?: error("Pair a child phone first.")
+        val parentId = settings.requireDeviceId()
+        val json = settings.settings.first().parentalRulesJson
+        return RulesMessages.encode(parentId, ParentalRules.fromJson(json), secret)
+    }
+
+    suspend fun applyRulesQr(raw: String): Result<Unit> {
+        val secret = secrets.read()?.sharedSecret
+            ?: return Result.failure(IllegalStateException("Pair with a parent first."))
+        val expectedParent = settings.peerId().ifBlank { null }
+        val payload = RulesMessages.decode(raw, secret, expectedParent)
+            ?: return Result.failure(IllegalArgumentException("That QR is not rules from the paired parent."))
+        settings.setParentalRulesJson(payload.rules.toJson())
+        return Result.success(Unit)
+    }
+
+    fun emergencyCode(durationMin: Int, nowEpochMs: Long = System.currentTimeMillis()): String {
+        val secret = secrets.read()?.sharedSecret ?: error("Pair first")
+        require(durationMin in EmergencyCodes.DURATIONS)
+        return EmergencyCodes.generate(secret, nowEpochMs, durationMin)
+    }
+
+    suspend fun redeemEmergencyCode(entered: String, nowEpochMs: Long = System.currentTimeMillis()): Result<Int> {
+        val settingsNow = settings.settings.first()
+        if (EmergencyCodes.isLockedOut(settingsNow.parentalCodeLockUntil, nowEpochMs)) {
+            return Result.failure(IllegalStateException("Wait 15 minutes after 5 wrong tries."))
+        }
+        val stored = secrets.read()
+        val secret = stored?.sharedSecret
+            ?: return Result.failure(IllegalStateException("Pair with a parent first."))
+        val match = EmergencyCodes.verify(secret, nowEpochMs, entered, stored.usedEmergencyKeys)
+        if (match == null) {
+            val (fails, lockUntil) = EmergencyCodes.afterFailedTry(settingsNow.parentalCodeFails, nowEpochMs)
+            settings.setParentalCodeTries(fails, lockUntil)
+            val left = EmergencyCodes.triesLeft(fails)
+            val message = if (left == 0) {
+                "5 wrong tries. Wait 15 minutes."
+            } else {
+                "That code did not work. $left tries left."
+            }
+            return Result.failure(IllegalArgumentException(message))
+        }
+        val used = (stored.usedEmergencyKeys + match.key).joinToString("\n")
+        secrets.update { it.copy(usedEmergency = used) }
+        settings.setParentalCodeTries(0, 0L)
+        val until = nowEpochMs + match.durationMin * 60_000L
+        settings.setParentalEmergencyUntil(until)
+        return Result.success(match.durationMin)
     }
 }

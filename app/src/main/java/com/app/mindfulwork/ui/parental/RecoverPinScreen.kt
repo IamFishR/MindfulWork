@@ -19,7 +19,8 @@ import com.app.mindfulwork.ui.theme.LocalGeistColors
 fun RecoverPinScreen(
     error: String?,
     onSubmit: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    followUp: String = "Then choose a new six-digit PIN."
 ) {
     val colors = LocalGeistColors.current
     var code by remember { mutableStateOf("") }
@@ -39,10 +40,11 @@ fun RecoverPinScreen(
             Text(error, color = colors.error, fontFamily = GeistSans, fontSize = 13.sp)
         } else {
             Text(
-                text = "Then choose a new six-digit PIN.",
+                text = followUp,
                 color = colors.textSecondary,
                 fontFamily = GeistSans,
-                fontSize = 15.sp
+                fontSize = 15.sp,
+                lineHeight = 22.sp
             )
         }
     }

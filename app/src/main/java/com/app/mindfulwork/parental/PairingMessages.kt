@@ -60,6 +60,15 @@ object PairingMessages {
         return secret
     }
 
+    fun secretForOffer(
+        existing: ByteArray?,
+        alreadyPaired: Boolean,
+        mint: () -> ByteArray = { newSecret() }
+    ): ByteArray {
+        if (alreadyPaired || existing == null || existing.size != SECRET_BYTES) return mint()
+        return existing
+    }
+
     fun encodeOffer(offer: PairOffer): String = listOf(
         VERSION,
         "pair",

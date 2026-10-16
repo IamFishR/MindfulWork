@@ -42,8 +42,21 @@ data class AppSettings(
     val parentalRecoveryShown: Boolean = false,
     val parentalPaired: Boolean = false,
     val parentalDeviceId: String = "",
-    val parentalPeerId: String = ""
-)
+    val parentalPeerId: String = "",
+    val parentalRulesJson: String = "",
+    val parentalEmergencyUntil: Long = 0L,
+    val parentalCodeFails: Int = 0,
+    val parentalCodeLockUntil: Long = 0L
+) {
+    val parentalRules: com.app.mindfulwork.parental.ParentalRules
+        get() = com.app.mindfulwork.parental.ParentalRules.fromJson(parentalRulesJson)
+
+    val parentalOn: Boolean
+        get() = com.app.mindfulwork.parental.ParentalAccessPolicy.parentalIsOn(
+            parentalMode,
+            parentalChoiceDone
+        )
+}
 
 data class Quote(
     val text: String,

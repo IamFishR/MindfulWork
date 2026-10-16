@@ -108,7 +108,7 @@ private fun ModeChoice(
                 )
             }
         }
-        Column(Modifier.padding(start = 14.dp)) {
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
             Row {
                 Text(
                     text = title,
@@ -133,7 +133,8 @@ private fun ModeChoice(
                 text = subtitle,
                 color = colors.textMuted,
                 fontFamily = GeistSans,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 18.sp
             )
         }
     }

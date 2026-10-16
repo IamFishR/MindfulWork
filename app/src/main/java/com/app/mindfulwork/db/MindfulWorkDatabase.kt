@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         QuickSlotEntity::class,
         UsageDayEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MindfulWorkDatabase : RoomDatabase() {
@@ -36,9 +36,18 @@ abstract class MindfulWorkDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE settings ADD COLUMN parentalRulesJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE settings ADD COLUMN parentalEmergencyUntil INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE settings ADD COLUMN parentalCodeFails INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE settings ADD COLUMN parentalCodeLockUntil INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(context: Context): MindfulWorkDatabase =
             Room.databaseBuilder(context, MindfulWorkDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_2_3)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
