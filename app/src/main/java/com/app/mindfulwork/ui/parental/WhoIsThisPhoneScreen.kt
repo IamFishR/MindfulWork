@@ -54,7 +54,7 @@ fun WhoIsThisPhoneScreen(
         )
         ModeChoice(
             title = "Parent",
-            subtitle = "Set rules, see usage, share a code.",
+            subtitle = "Set rules, pair by QR, give unlock codes.",
             selected = selected == ParentalMode.Parent,
             onClick = { onSelect(ParentalMode.Parent) }
         )

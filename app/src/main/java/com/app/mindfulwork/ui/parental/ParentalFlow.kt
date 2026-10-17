@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -118,7 +121,7 @@ fun ParentalSetupFlow(
         ) {
             val colors = LocalGeistColors.current
             Text(
-                text = "You set the rules. The child’s phone keeps them. Usage comes back by QR. Emergency codes work over a phone call.",
+                text = "You set the rules. The child’s phone keeps them. You pair and send rules by QR. Emergency codes work over a phone call.",
                 color = colors.textSecondary,
                 fontFamily = GeistSans,
                 fontSize = 15.sp,
@@ -195,18 +198,19 @@ fun ParentalSetupFlow(
         ParentalSetupStep.Consent -> ParentalScaffold(
             kicker = "Child phone",
             title = "A few permissions",
-            lede = "MindfulWork watches which app is open so it can pause the ones you block. Nothing leaves this phone.",
+            lede = "Before the settings open, here’s what each permission is for. Nothing leaves this phone.",
             backLabel = "Not now",
             onBack = onCancel,
-            nextLabel = "Allow",
+            nextLabel = "Agree and continue",
             onNext = {
                 onOpenConsentScreens()
                 step = ParentalSetupStep.PairScan
             }
         ) {
+            AccessibilityDisclosure()
+            Spacer(Modifier.height(8.dp))
             ConsentLine("Default Home", "So Home opens MindfulWork.")
             ConsentLine("Usage access", "To count time per app.")
-            ConsentLine("Accessibility", "To return Home when a blocked app opens. Parental control only.")
             ConsentLine("Camera", "To scan the parent’s QR. Offline.")
         }
 
@@ -271,7 +275,7 @@ fun ParentalSetupFlow(
         ParentalSetupStep.Done -> ParentalScaffold(
             kicker = "Ready",
             title = "Paired",
-            lede = "Rules stay on these two phones. Usage moves by QR. Emergency codes work over a call.",
+            lede = "Rules stay on these two phones. Pairing and rules move by QR. Emergency codes work over a call.",
             nextLabel = "Continue",
             onNext = onFinished
         ) {}
@@ -281,6 +285,36 @@ fun ParentalSetupFlow(
         if (step == ParentalSetupStep.Recovery && recovery.isBlank()) {
             recovery = loadRecovery()
         }
+    }
+}
+
+@Composable
+private fun AccessibilityDisclosure() {
+    val colors = LocalGeistColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surface, RoundedCornerShape(12.dp))
+            .border(1.dp, colors.textPrimary, RoundedCornerShape(12.dp))
+            .padding(16.dp)
+    ) {
+        Text(
+            text = "Accessibility",
+            color = colors.textPrimary,
+            fontFamily = GeistSans,
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            modifier = Modifier.semantics { heading() }
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "MindfulWork’s Accessibility service reads only which app opens on this phone. It uses that to send the child back Home when a blocked app opens. It doesn’t read screen content or typing, and nothing leaves this phone.",
+            color = colors.textPrimary,
+            fontFamily = GeistSans,
+            fontSize = 15.sp,
+            lineHeight = 21.sp
+        )
     }
 }
 
