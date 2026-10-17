@@ -109,13 +109,18 @@ private fun ModeChoice(
             }
         }
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
-            Row {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = title,
                     color = colors.textPrimary,
                     fontFamily = GeistSans,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 16.sp
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (chip != null) {
                     Text(
@@ -124,7 +129,8 @@ private fun ModeChoice(
                         fontFamily = GeistSans,
                         fontWeight = FontWeight.Medium,
                         fontSize = 11.sp,
-                        letterSpacing = 0.4.sp
+                        letterSpacing = 0.4.sp,
+                        lineHeight = 16.sp
                     )
                 }
             }

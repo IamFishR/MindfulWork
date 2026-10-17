@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,7 @@ fun RulesEditorScreen(
 ) {
     val colors = LocalGeistColors.current
     val context = LocalContext.current
-    var picking by remember { mutableStateOf<PickKind?>(null) }
+    var picking by rememberSaveable { mutableStateOf<PickKind?>(null) }
     var limitTarget by remember { mutableStateOf<InstalledApp?>(null) }
     Column(
         modifier = Modifier
@@ -154,6 +155,7 @@ fun RulesEditorScreen(
                 color = colors.textMuted,
                 fontFamily = GeistSans,
                 fontSize = 13.sp,
+                lineHeight = 18.sp,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
             )
             if (paired) {

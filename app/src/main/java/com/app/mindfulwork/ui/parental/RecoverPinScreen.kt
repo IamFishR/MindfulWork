@@ -6,7 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,7 +23,7 @@ fun RecoverPinScreen(
     followUp: String = "Then choose a new six-digit PIN."
 ) {
     val colors = LocalGeistColors.current
-    var code by remember { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
     ParentalScaffold(
         kicker = "Recovery",
         title = "Forgotten PIN",
@@ -37,7 +37,7 @@ fun RecoverPinScreen(
         SearchField(value = code, onValueChange = { code = it.uppercase() }, placeholder = "MW-····-····-····")
         Spacer(Modifier.height(12.dp))
         if (!error.isNullOrBlank()) {
-            Text(error, color = colors.error, fontFamily = GeistSans, fontSize = 13.sp)
+            Text(error, color = colors.error, fontFamily = GeistSans, fontSize = 13.sp, lineHeight = 18.sp)
         } else {
             Text(
                 text = followUp,

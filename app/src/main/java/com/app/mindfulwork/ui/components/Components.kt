@@ -73,7 +73,9 @@ fun ScreenHeader(
             fontFamily = GeistSans,
             fontWeight = FontWeight.SemiBold,
             fontSize = 22.sp,
-            letterSpacing = (-0.4).sp
+            letterSpacing = (-0.4).sp,
+            lineHeight = 28.sp,
+            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -141,7 +143,8 @@ fun SettingsRow(
                 color = colors.textPrimary,
                 fontFamily = GeistSans,
                 fontWeight = FontWeight.Medium,
-                fontSize = 16.sp
+                fontSize = 16.sp,
+                lineHeight = 22.sp
             )
             if (subtitle.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
@@ -150,7 +153,8 @@ fun SettingsRow(
                     color = colors.textMuted,
                     fontFamily = GeistSans,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
                 )
             }
         }

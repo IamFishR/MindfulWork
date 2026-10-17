@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,18 +45,20 @@ fun ChildWarningCard(
     onOkay: () -> Unit
 ) {
     val colors = LocalGeistColors.current
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background.copy(alpha = 0.42f)),
+            .background(colors.background.copy(alpha = 0.42f))
+            .padding(28.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
-                .padding(28.dp)
                 .fillMaxWidth()
+                .heightIn(max = maxHeight)
                 .clipRound()
                 .background(colors.surface)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp)
         ) {
             Box(
@@ -76,7 +80,8 @@ fun ChildWarningCard(
                 color = colors.textPrimary,
                 fontFamily = GeistSans,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 22.sp
+                fontSize = 22.sp,
+                lineHeight = 28.sp
             )
             Spacer(Modifier.height(8.dp))
             Text(text, color = colors.textSecondary, fontFamily = GeistSans, fontSize = 15.sp, lineHeight = 21.sp)
@@ -120,7 +125,8 @@ fun ChildLockScreen(
                 text = "Next unlock $it",
                 color = colors.textSecondary,
                 fontFamily = GeistSans,
-                fontSize = 16.sp
+                fontSize = 16.sp,
+                lineHeight = 22.sp
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -155,7 +161,7 @@ fun EnterEmergencyCodeScreen(
     onBack: () -> Unit
 ) {
     val colors = LocalGeistColors.current
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
@@ -165,79 +171,92 @@ fun EnterEmergencyCodeScreen(
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
+                .heightIn(min = maxHeight)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(Modifier.height(28.dp))
-            Text("FROM A PARENT", color = colors.textMuted, fontFamily = GeistSans, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 1.4.sp)
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Enter the code",
-                color = colors.textPrimary,
-                fontFamily = GeistSans,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 28.sp,
-                lineHeight = 34.sp
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Ask them to read it. It works once.",
-                color = colors.textSecondary,
-                fontFamily = GeistSans,
-                fontSize = 15.sp,
-                lineHeight = 22.sp
-            )
-            Spacer(Modifier.height(28.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(PinHasher.PIN_LENGTH) { index ->
-                    val filled = index < value.length
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 52.dp)
-                            .border(1.dp, if (filled) colors.textPrimary else colors.border, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (filled) {
-                            Text(value[index].toString(), color = colors.textPrimary, fontSize = 22.sp, fontFamily = GeistSans)
+            Column(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(28.dp))
+                Text("FROM A PARENT", color = colors.textMuted, fontFamily = GeistSans, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 1.4.sp)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Enter the code",
+                    color = colors.textPrimary,
+                    fontFamily = GeistSans,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Ask them to read it. It works once.",
+                    color = colors.textSecondary,
+                    fontFamily = GeistSans,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp
+                )
+                Spacer(Modifier.height(28.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(PinHasher.PIN_LENGTH) { index ->
+                        val filled = index < value.length
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 52.dp)
+                                .border(1.dp, if (filled) colors.textPrimary else colors.border, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (filled) {
+                                Text(value[index].toString(), color = colors.textPrimary, fontSize = 22.sp, fontFamily = GeistSans)
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = error ?: "$triesLeft tries left. 5 wrong tries wait 15 minutes.",
+                    color = if (error != null) colors.error else colors.textMuted,
+                    fontFamily = GeistSans,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = error ?: "$triesLeft tries left. 5 wrong tries wait 15 minutes.",
-                color = if (error != null) colors.error else colors.textMuted,
-                fontFamily = GeistSans,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-        }
-        Text("Back", color = colors.textMuted, fontFamily = GeistSans, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onBack).padding(vertical = 8.dp))
-        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
-        keys.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { key ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp)
-                            .clickable(enabled = key.isNotEmpty()) {
-                                when (key) {
-                                    "⌫" -> onBackspace()
-                                    else -> onDigit(key[0])
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(key, color = colors.textPrimary, fontFamily = GeistSans, fontWeight = FontWeight.Medium, fontSize = if (key == "⌫") 18.sp else 22.sp)
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    "Back",
+                    color = colors.textMuted,
+                    fontFamily = GeistSans,
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier.clickable(onClick = onBack).padding(vertical = 8.dp)
+                )
+                val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
+                keys.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        row.forEach { key ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp)
+                                    .clickable(enabled = key.isNotEmpty()) {
+                                        when (key) {
+                                            "⌫" -> onBackspace()
+                                            else -> onDigit(key[0])
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(key, color = colors.textPrimary, fontFamily = GeistSans, fontWeight = FontWeight.Medium, fontSize = if (key == "⌫") 18.sp else 22.sp)
+                            }
+                        }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                PrimaryButton("Call", onClick = onCall)
+                Spacer(Modifier.height(16.dp))
             }
         }
-        Spacer(Modifier.height(8.dp))
-        PrimaryButton("Call", onClick = onCall)
-        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -263,10 +282,10 @@ fun ChildLockHost(
     onRedeem: suspend (String) -> Result<Int>
 ) {
     var warningDismissed by remember(evaluation.warningLabel) { mutableStateOf(false) }
-    var entering by remember { mutableStateOf(false) }
-    var code by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var unlockedFor by remember { mutableStateOf<Int?>(null) }
+    var entering by rememberSaveable { mutableStateOf(false) }
+    var code by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var unlockedFor by rememberSaveable { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     when {
         unlockedFor != null -> EmergencyCodeOkScreen(unlockedFor!!) { unlockedFor = null }
@@ -321,13 +340,14 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clipRound()
             .background(colors.invertedBackground)
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = colors.invertedText, fontFamily = GeistSans, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+        Text(label, color = colors.invertedText, fontFamily = GeistSans, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp)
     }
 }
 
@@ -337,13 +357,14 @@ private fun QuietButton(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clipRound()
             .border(1.dp, colors.border, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = colors.textPrimary, fontFamily = GeistSans, fontSize = 16.sp)
+        Text(label, color = colors.textPrimary, fontFamily = GeistSans, fontSize = 16.sp, lineHeight = 22.sp)
     }
 }
 
@@ -357,7 +378,7 @@ private fun QuietChip(label: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 10.dp)
     ) {
-        Text(label, color = colors.textPrimary, fontFamily = GeistSans, fontSize = 14.sp)
+        Text(label, color = colors.textPrimary, fontFamily = GeistSans, fontSize = 14.sp, lineHeight = 20.sp)
     }
 }
 

@@ -100,6 +100,7 @@ fun ParentControlScreen(
                 color = colors.textMuted,
                 fontFamily = GeistSans,
                 fontSize = 13.sp,
+                lineHeight = 18.sp,
                 modifier = Modifier.padding(horizontal = 24.dp)
             )
             Spacer(Modifier.height(16.dp))
@@ -130,42 +131,48 @@ fun ChildStatusScreen(
             .navigationBarsPadding()
     ) {
         ScreenHeader(title = "Child mode", onBack = onBack)
-        Spacer(Modifier.height(12.dp))
-        SectionLabel("This phone")
-        SettingsRow(
-            title = if (paired) "Paired with a parent" else "Waiting to pair",
-            subtitle = "Rules and the parent PIN live on this phone."
-        )
-        Hairline()
-        SettingsRow(
-            title = "Pairing",
-            subtitle = "Scan or show a QR",
-            onClick = onPairing,
-            trailing = {
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
-            }
-        )
-        SettingsRow(
-            title = "New parent phone",
-            subtitle = "Uses the recovery code",
-            onClick = onNewParent,
-            trailing = {
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
-            }
-        )
-        SettingsRow(
-            title = "Scan rules",
-            subtitle = "QR from the parent phone",
-            onClick = onScanRules,
-            trailing = {
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
-            }
-        )
-        Hairline()
-        SettingsRow(
-            title = "Make this phone personal again",
-            subtitle = "Needs the parent PIN or recovery code",
-            onClick = onMakePersonal
-        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Spacer(Modifier.height(12.dp))
+            SectionLabel("This phone")
+            SettingsRow(
+                title = if (paired) "Paired with a parent" else "Waiting to pair",
+                subtitle = "Rules and the parent PIN live on this phone."
+            )
+            Hairline()
+            SettingsRow(
+                title = "Pairing",
+                subtitle = "Scan or show a QR",
+                onClick = onPairing,
+                trailing = {
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
+                }
+            )
+            SettingsRow(
+                title = "New parent phone",
+                subtitle = "Uses the recovery code",
+                onClick = onNewParent,
+                trailing = {
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
+                }
+            )
+            SettingsRow(
+                title = "Scan rules",
+                subtitle = "QR from the parent phone",
+                onClick = onScanRules,
+                trailing = {
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = colors.textMuted)
+                }
+            )
+            Hairline()
+            SettingsRow(
+                title = "Make this phone personal again",
+                subtitle = "Needs the parent PIN or recovery code",
+                onClick = onMakePersonal
+            )
+        }
     }
 }

@@ -3,6 +3,7 @@ package com.app.mindfulwork.ui.parental
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,98 +43,99 @@ fun ParentalScaffold(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalGeistColors.current
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 28.dp)
     ) {
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = kicker.uppercase(),
-            color = colors.textMuted,
-            fontFamily = GeistSans,
-            fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            letterSpacing = 1.4.sp
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = title,
-            color = colors.textPrimary,
-            fontFamily = GeistSans,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 28.sp,
-            letterSpacing = (-0.6).sp,
-            lineHeight = 34.sp
-        )
-        if (lede.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = lede,
-                color = colors.textSecondary,
-                fontFamily = GeistSans,
-                fontSize = 15.sp,
-                lineHeight = 22.sp
-            )
-        }
-        Spacer(Modifier.height(20.dp))
-        if (scroll) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                content = content
-            )
-        } else {
-            Column(modifier = Modifier.weight(1f), content = content)
-        }
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
+                .heightIn(min = maxHeight)
+                .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            if (onBack != null && backLabel != null) {
+            Column(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(28.dp))
                 Text(
-                    text = backLabel,
+                    text = kicker.uppercase(),
                     color = colors.textMuted,
                     fontFamily = GeistSans,
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = onBack
-                        )
-                        .padding(end = 12.dp, top = 12.dp, bottom = 12.dp)
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            if (onNext != null && nextLabel != null) {
-                Text(
-                    text = nextLabel,
-                    color = if (nextEnabled) colors.textPrimary else colors.textMuted,
-                    fontFamily = GeistSans,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            enabled = nextEnabled,
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = onNext
-                        )
-                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+                    fontSize = 11.sp,
+                    letterSpacing = 1.4.sp
                 )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    fontFamily = GeistSans,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 28.sp,
+                    letterSpacing = (-0.6).sp,
+                    lineHeight = 34.sp
+                )
+                if (lede.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = lede,
+                        color = colors.textSecondary,
+                        fontFamily = GeistSans,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+                content()
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                if (onBack != null && backLabel != null) {
+                    Text(
+                        text = backLabel,
+                        color = colors.textMuted,
+                        fontFamily = GeistSans,
+                        fontSize = 16.sp,
+                        lineHeight = 22.sp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                                onClick = onBack
+                            )
+                            .padding(end = 12.dp, top = 12.dp, bottom = 12.dp)
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (onNext != null && nextLabel != null) {
+                    Text(
+                        text = nextLabel,
+                        color = if (nextEnabled) colors.textPrimary else colors.textMuted,
+                        fontFamily = GeistSans,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 16.sp,
+                        lineHeight = 22.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                enabled = nextEnabled,
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                                onClick = onNext
+                            )
+                            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+                    )
+                }
             }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -19,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,10 +39,10 @@ fun ParentEmergencyScreen(
     onBack: () -> Unit
 ) {
     val colors = LocalGeistColors.current
-    var duration by remember { mutableIntStateOf(30) }
+    var duration by rememberSaveable { mutableIntStateOf(30) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var code by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var code by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(duration) {
         while (true) {
             now = System.currentTimeMillis()
@@ -97,6 +99,7 @@ fun ParentEmergencyScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 44.dp)
                         .border(1.dp, if (on) colors.textPrimary else colors.border, RoundedCornerShape(20.dp))
                         .background(if (on) colors.surface else androidx.compose.ui.graphics.Color.Transparent)
                         .clickable { duration = minutes }
@@ -108,6 +111,7 @@ fun ParentEmergencyScreen(
                         color = colors.textPrimary,
                         fontFamily = GeistSans,
                         fontSize = 14.sp,
+                        lineHeight = 20.sp,
                         textAlign = TextAlign.Center
                     )
                 }

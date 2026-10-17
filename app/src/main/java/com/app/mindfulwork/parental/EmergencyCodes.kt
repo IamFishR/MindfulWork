@@ -9,7 +9,7 @@ data class EmergencyMatch(
 )
 
 object EmergencyCodes {
-    const val STEP_MS = 30_000L
+    const val STEP_MS = 5L * 60L * 1000L
     val DURATIONS = listOf(15, 30, 60)
     const val MAX_TRIES = 5
     const val LOCKOUT_MS = 15L * 60L * 1000L

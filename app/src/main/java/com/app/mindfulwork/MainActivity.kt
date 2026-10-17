@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -463,8 +464,8 @@ private fun ParentalOverlay(viewModel: MainViewModel, state: UiState) {
     val colors = LocalGeistColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pin by remember(state.parentalPanel) { mutableStateOf("") }
-    var pinError by remember(state.parentalPanel) { mutableStateOf<String?>(null) }
+    var pin by rememberSaveable(state.parentalPanel) { mutableStateOf("") }
+    var pinError by rememberSaveable(state.parentalPanel) { mutableStateOf<String?>(null) }
     var recoverError by remember { mutableStateOf<String?>(null) }
     Box(
         modifier = Modifier

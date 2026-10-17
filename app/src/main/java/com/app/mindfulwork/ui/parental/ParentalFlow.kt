@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,11 +77,11 @@ fun ParentalSetupFlow(
     onOpenConsentScreens: () -> Unit = {}
 ) {
     var step by rememberSaveable { mutableStateOf(initialStep) }
-    var pin by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf("") }
-    var pinError by remember { mutableStateOf<String?>(null) }
-    var recovery by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var pin by rememberSaveable { mutableStateOf("") }
+    var confirm by rememberSaveable { mutableStateOf("") }
+    var pinError by rememberSaveable { mutableStateOf<String?>(null) }
+    var recovery by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun goBack() {
@@ -335,6 +336,7 @@ private fun RecoveryScreen(code: String, onWroteDown: () -> Unit, onBack: () -> 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(colors.invertedBackground)
                 .clickable(onClick = onWroteDown)
@@ -346,7 +348,8 @@ private fun RecoveryScreen(code: String, onWroteDown: () -> Unit, onBack: () -> 
                 color = colors.invertedText,
                 fontFamily = GeistSans,
                 fontWeight = FontWeight.Medium,
-                fontSize = 16.sp
+                fontSize = 16.sp,
+                lineHeight = 22.sp
             )
         }
         Spacer(Modifier.height(12.dp))
