@@ -64,6 +64,7 @@ import com.app.mindfulwork.ui.home.SetHomePrompt
 import com.app.mindfulwork.ui.home.WallpaperLayer
 import com.app.mindfulwork.ui.motion.LocalReducedMotion
 import com.app.mindfulwork.ui.motion.isReducedMotion
+import com.app.mindfulwork.parental.ChildMonitoringNotifier
 import com.app.mindfulwork.parental.ParentalMode
 import com.app.mindfulwork.parental.PinHasher
 import com.app.mindfulwork.ui.onboarding.OnboardingScreen
@@ -172,6 +173,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         clearOpaqueViewBackgrounds()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ChildMonitoringNotifier.syncAsync(this)
     }
 
     private fun makeWindowTranslucent() {

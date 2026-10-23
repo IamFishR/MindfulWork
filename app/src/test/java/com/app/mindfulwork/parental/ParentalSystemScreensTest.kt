@@ -11,6 +11,15 @@ class ParentalSystemScreensTest {
     }
 
     @Test
+    fun notificationSettingsPointsAtThisApp() {
+        assertEquals("com.app.mindfulwork", ParentalSystemScreens.notificationSettingsTarget("com.app.mindfulwork"))
+        assertEquals(
+            android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            ParentalSystemScreens.NOTIFICATION_ACTION
+        )
+    }
+
+    @Test
     fun consentStackShowsHomeFirstThenUsageThenAccessibility() {
         val stack = ParentalSystemScreens.consentActions("home-role")
         assertEquals(3, stack.size)

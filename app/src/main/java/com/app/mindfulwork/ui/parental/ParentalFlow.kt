@@ -2,6 +2,7 @@ package com.app.mindfulwork.ui.parental
 
 import android.Manifest
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +43,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.app.mindfulwork.parental.ChildMonitoringNotifier
+import com.app.mindfulwork.parental.ChildMonitoringPolicy
 import com.app.mindfulwork.parental.ParentalMode
 import com.app.mindfulwork.parental.ParentalSystemScreens
 import com.app.mindfulwork.parental.PinHasher
@@ -195,24 +202,13 @@ fun ParentalSetupFlow(
             onBack = ::goBack
         )
 
-        ParentalSetupStep.Consent -> ParentalScaffold(
-            kicker = "Child phone",
-            title = "A few permissions",
-            lede = "Before the settings open, here’s what each permission is for. Nothing leaves this phone.",
-            backLabel = "Not now",
-            onBack = onCancel,
-            nextLabel = "Agree and continue",
-            onNext = {
+        ParentalSetupStep.Consent -> ChildConsentScreen(
+            onCancel = onCancel,
+            onAgree = {
                 onOpenConsentScreens()
                 step = ParentalSetupStep.PairScan
             }
-        ) {
-            AccessibilityDisclosure()
-            Spacer(Modifier.height(8.dp))
-            ConsentLine("Default Home", "So Home opens MindfulWork.")
-            ConsentLine("Usage access", "To count time per app.")
-            ConsentLine("Camera", "To scan the parent’s QR. Offline.")
-        }
+        )
 
         ParentalSetupStep.PairShow -> PairQrScreen(
             kicker = "Pair",
@@ -284,6 +280,74 @@ fun ParentalSetupFlow(
     LaunchedEffect(step) {
         if (step == ParentalSetupStep.Recovery && recovery.isBlank()) {
             recovery = loadRecovery()
+        }
+    }
+}
+
+@Composable
+private fun ChildConsentScreen(
+    onCancel: () -> Unit,
+    onAgree: () -> Unit
+) {
+    val context = LocalContext.current
+    val needsAsk = ChildMonitoringPolicy.needsRuntimePermission(Build.VERSION.SDK_INT)
+    var allowed by remember {
+        mutableStateOf(ChildMonitoringNotifier.canPost(context))
+    }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        asked = true
+        allowed = granted && ChildMonitoringNotifier.canPost(context)
+        if (allowed) ChildMonitoringNotifier.syncAsync(context)
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowAllowed = ChildMonitoringNotifier.canPost(context)
+                allowed = nowAllowed
+                if (nowAllowed) ChildMonitoringNotifier.syncAsync(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        if (needsAsk && !allowed) {
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            asked = true
+            if (allowed) ChildMonitoringNotifier.syncAsync(context)
+        }
+    }
+    ParentalScaffold(
+        kicker = "Child phone",
+        title = "A few permissions",
+        lede = "Before the settings open, here’s what each permission is for. Nothing leaves this phone.",
+        backLabel = "Not now",
+        onBack = onCancel,
+        nextLabel = "Agree and continue",
+        onNext = onAgree
+    ) {
+        AccessibilityDisclosure()
+        Spacer(Modifier.height(8.dp))
+        ConsentLine("Default Home", "So Home opens MindfulWork.")
+        ConsentLine("Usage access", "To count time per app.")
+        ConsentLine("Camera", "To scan the parent’s QR. Offline.")
+        ConsentLine(
+            "Notifications",
+            "A persistent notice while parental rules are on this phone."
+        )
+        if (!allowed && asked) {
+            NotificationDeniedHint(
+                onOpenSettings = {
+                    context.startActivity(
+                        ParentalSystemScreens.notificationSettings(context.packageName)
+                    )
+                }
+            )
         }
     }
 }

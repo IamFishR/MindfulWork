@@ -14,9 +14,20 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.app.mindfulwork.parental.ChildMonitoringNotifier
+import com.app.mindfulwork.parental.ParentalSystemScreens
 import com.app.mindfulwork.ui.components.Hairline
 import com.app.mindfulwork.ui.components.ScreenHeader
 import com.app.mindfulwork.ui.components.SectionLabel
@@ -124,6 +135,20 @@ fun ChildStatusScreen(
     onMakePersonal: () -> Unit
 ) {
     val colors = LocalGeistColors.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notificationsAllowed by remember {
+        mutableStateOf(ChildMonitoringNotifier.canPost(context))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsAllowed = ChildMonitoringNotifier.canPost(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -137,6 +162,17 @@ fun ChildStatusScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             Spacer(Modifier.height(12.dp))
+            if (!notificationsAllowed) {
+                Column(Modifier.padding(horizontal = 24.dp)) {
+                    NotificationDeniedHint(
+                        onOpenSettings = {
+                            context.startActivity(
+                                ParentalSystemScreens.notificationSettings(context.packageName)
+                            )
+                        }
+                    )
+                }
+            }
             SectionLabel("This phone")
             SettingsRow(
                 title = if (paired) "Paired with a parent" else "Waiting to pair",

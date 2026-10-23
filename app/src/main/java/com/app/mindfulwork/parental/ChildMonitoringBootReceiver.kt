@@ -1,0 +1,15 @@
+package com.app.mindfulwork.parental
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+class ChildMonitoringBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        val pending = goAsync()
+        ChildMonitoringNotifier.syncAsync(context) {
+            pending.finish()
+        }
+    }
+}

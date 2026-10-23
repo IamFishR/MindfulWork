@@ -170,3 +170,35 @@ fun CameraDeniedHint(onOpenSettings: () -> Unit) {
         )
     }
 }
+
+@Composable
+fun NotificationDeniedHint(onOpenSettings: () -> Unit) {
+    val colors = LocalGeistColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+    ) {
+        Text(
+            text = "Turn on notifications so this phone can show that parental rules are active.",
+            color = colors.textSecondary,
+            fontFamily = GeistSans,
+            fontSize = 15.sp,
+            lineHeight = 21.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Open notification settings",
+            color = colors.textPrimary,
+            fontFamily = GeistSans,
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onOpenSettings)
+                .padding(vertical = 12.dp)
+        )
+    }
+}
