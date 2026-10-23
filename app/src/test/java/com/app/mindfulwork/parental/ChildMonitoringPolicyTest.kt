@@ -25,6 +25,50 @@ class ChildMonitoringPolicyTest {
     }
 
     @Test
+    fun serviceStartsOnlyForPairedChild() {
+        assertEquals(
+            ChildMonitoringServiceAction.Stop,
+            ChildMonitoringPolicy.serviceAction(ParentalMode.Personal, paired = true)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Stop,
+            ChildMonitoringPolicy.serviceAction(ParentalMode.Parent, paired = true)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Stop,
+            ChildMonitoringPolicy.serviceAction(ParentalMode.Child, paired = false)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Start,
+            ChildMonitoringPolicy.serviceAction(ParentalMode.Child, paired = true)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Start,
+            ChildMonitoringPolicy.serviceAction("Child", paired = true)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Start,
+            ChildMonitoringPolicy.serviceAction("child", paired = true)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Stop,
+            ChildMonitoringPolicy.serviceAction("Child", paired = false)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Stop,
+            ChildMonitoringPolicy.serviceAction(null, paired = true)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Stop,
+            ChildMonitoringPolicy.serviceAction("Parent", paired = true)
+        )
+        assertEquals(
+            ChildMonitoringServiceAction.Stop,
+            ChildMonitoringPolicy.serviceAction("Personal", paired = true)
+        )
+    }
+
+    @Test
     fun runtimePermissionFromAndroid13() {
         assertFalse(ChildMonitoringPolicy.needsRuntimePermission(32))
         assertTrue(ChildMonitoringPolicy.needsRuntimePermission(33))

@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.CAMERA" />
 
     <uses-feature
@@ -86,6 +88,15 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/parental_accessibility_service" />
+        </service>
+
+        <service
+            android:name=".parental.ChildMonitoringService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Parental control status: shows the child that parental focus rules are active on this device" />
         </service>
 
         <receiver

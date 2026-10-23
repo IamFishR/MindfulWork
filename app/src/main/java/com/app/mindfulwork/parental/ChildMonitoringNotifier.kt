@@ -1,6 +1,8 @@
 package com.app.mindfulwork.parental
 
 import android.Manifest
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -36,10 +39,13 @@ object ChildMonitoringNotifier {
     }
 
     fun sync(context: Context, settings: AppSettings) {
-        if (ChildMonitoringPolicy.isActive(settings.parentalMode, settings.parentalPaired)) {
-            show(context)
+        val appContext = context.applicationContext
+        if (ChildMonitoringPolicy.serviceAction(settings.parentalMode, settings.parentalPaired) ==
+            ChildMonitoringServiceAction.Start
+        ) {
+            startForegroundOrNotify(appContext)
         } else {
-            cancel(context)
+            stopForegroundAndCancel(appContext)
         }
     }
 
@@ -56,11 +62,10 @@ object ChildMonitoringNotifier {
         }
     }
 
-    fun show(context: Context) {
+    fun ongoingNotification(context: Context): Notification {
         val appContext = context.applicationContext
         ensureChannel(appContext)
-        if (!canPost(appContext)) return
-        val notification = NotificationCompat.Builder(appContext, ChildMonitoringPolicy.CHANNEL_ID)
+        return NotificationCompat.Builder(appContext, ChildMonitoringPolicy.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_monitoring)
             .setContentTitle(ChildMonitoringPolicy.TITLE)
             .setContentText(ChildMonitoringPolicy.BODY)
@@ -74,10 +79,15 @@ object ChildMonitoringNotifier {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentIntent(appContext))
             .build()
+    }
+
+    fun show(context: Context) {
+        val appContext = context.applicationContext
+        if (!canPost(appContext)) return
         try {
             NotificationManagerCompat.from(appContext).notify(
                 ChildMonitoringPolicy.NOTIFICATION_ID,
-                notification
+                ongoingNotification(appContext)
             )
         } catch (_: SecurityException) {
             // Android 13+ without POST_NOTIFICATIONS. Hint in the child UI covers this.
@@ -87,6 +97,35 @@ object ChildMonitoringNotifier {
     fun cancel(context: Context) {
         NotificationManagerCompat.from(context.applicationContext)
             .cancel(ChildMonitoringPolicy.NOTIFICATION_ID)
+    }
+
+    private fun startForegroundOrNotify(context: Context) {
+        ensureChannel(context)
+        if (!canPost(context)) return
+        val intent = Intent(context, ChildMonitoringService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            startForegroundServiceS(context, intent)
+        } else {
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (_: IllegalStateException) {
+                show(context)
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun startForegroundServiceS(context: Context, intent: Intent) {
+        try {
+            ContextCompat.startForegroundService(context, intent)
+        } catch (_: ForegroundServiceStartNotAllowedException) {
+            show(context)
+        }
+    }
+
+    private fun stopForegroundAndCancel(context: Context) {
+        context.stopService(Intent(context, ChildMonitoringService::class.java))
+        cancel(context)
     }
 
     private fun ensureChannel(context: Context) {
